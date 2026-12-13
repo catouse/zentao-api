@@ -30,8 +30,8 @@ jobs:
           set -euo pipefail
           repo="repos/$GITHUB_REPOSITORY"
           info=$(gh api "$repo")
-          if ! jq -e '.fork and (.topics | index("catouse-auto-sync-fork") != null)' <<< "$info" >/dev/null; then
-            echo '仅同步标有 catouse-auto-sync-fork 的 Fork，已跳过。'
+          if ! jq -e '.fork' <<< "$info" >/dev/null; then
+            echo '当前仓库不是 Fork，已跳过。'
             exit 0
           fi
 
