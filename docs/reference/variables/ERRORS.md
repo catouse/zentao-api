@@ -15,6 +15,10 @@ SDK 已知错误码到默认消息的映射表。
 | ------ | ------ | ------ |
 | <a id="property-e_aborted"></a> `E_ABORTED` | `"Request was aborted."` | `'Request was aborted.'` |
 | <a id="property-e_api_failed"></a> `E_API_FAILED` | `"ZenTao API returned failure: {message}"` | `'ZenTao API returned failure: {message}'` |
+| <a id="property-e_file_resolve_failed"></a> `E_FILE_RESOLVE_FAILED` | `"Failed to resolve HTML file reference: {path}"` | `'Failed to resolve HTML file reference: {path}'` |
+| <a id="property-e_file_save_unconfirmed"></a> `E_FILE_SAVE_UNCONFIRMED` | `"The server did not confirm the object save for this upload batch."` | `'The server did not confirm the object save for this upload batch.'` |
+| <a id="property-e_file_session_changed"></a> `E_FILE_SESSION_CHANGED` | `"The client login changed during the image upload batch."` | `'The client login changed during the image upload batch.'` |
+| <a id="property-e_file_upload_failed"></a> `E_FILE_UPLOAD_FAILED` | `"The file upload response does not contain a valid file ID."` | `'The file upload response does not contain a valid file ID.'` |
 | <a id="property-e_http_error"></a> `E_HTTP_ERROR` | `"HTTP request failed: {status} {statusText}"` | `'HTTP request failed: {status} {statusText}'` |
 | <a id="property-e_indeterminate_action_method"></a> `E_INDETERMINATE_ACTION_METHOD` | "Cannot infer HTTP method for action \"\{action\}\" from type \"\{type\}\"; specify \"method\" explicitly." | `'Cannot infer HTTP method for action "{action}" from type "{type}"; specify "method" explicitly.'` |
 | <a id="property-e_indeterminate_action_result_type"></a> `E_INDETERMINATE_ACTION_RESULT_TYPE` | "Cannot infer result type for action \"\{action\}\" from type \"\{type\}\"; specify \"resultType\" explicitly." | `'Cannot infer result type for action "{action}" from type "{type}"; specify "resultType" explicitly.'` |
@@ -35,6 +39,7 @@ SDK 已知错误码到默认消息的映射表。
 | <a id="property-e_network_error"></a> `E_NETWORK_ERROR` | `"Network request failed: {message}"` | `'Network request failed: {message}'` |
 | <a id="property-e_no_global_client"></a> `E_NO_GLOBAL_CLIENT` | `"No global client configured. Call ZentaoClient.init() or pass options.client."` | `'No global client configured. Call ZentaoClient.init() or pass options.client.'` |
 | <a id="property-e_no_profile"></a> `E_NO_PROFILE` | `"No ZenTao profile is configured."` | `'No ZenTao profile is configured.'` |
+| <a id="property-e_pagination_incomplete"></a> `E_PAGINATION_INCOMPLETE` | `"Incomplete pagination for {action} at page {page}: {reason}"` | `'Incomplete pagination for {action} at page {page}: {reason}'` |
 | <a id="property-e_profile_not_found"></a> `E_PROFILE_NOT_FOUND` | `"ZenTao profile not found: {profileKey}"` | `'ZenTao profile not found: {profileKey}'` |
 | <a id="property-e_profile_storage_invalid"></a> `E_PROFILE_STORAGE_INVALID` | `"ZenTao profile storage must be a JSON object with a profiles array and an optional currentProfile string."` | `'ZenTao profile storage must be a JSON object with a profiles array and an optional currentProfile string.'` |
 | <a id="property-e_profile_storage_unavailable"></a> `E_PROFILE_STORAGE_UNAVAILABLE` | `"ZenTao profile storage is unavailable in this runtime."` | `'ZenTao profile storage is unavailable in this runtime.'` |

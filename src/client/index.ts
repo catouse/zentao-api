@@ -1,10 +1,14 @@
+import { RequestLifetime } from './request-lifetime.js';
 import { isZentaoConfigFetchError, ZentaoError } from '../misc/errors.js';
 import { parseZentaoVersion } from '../misc/zentao-version.js';
 import { assertInsecureSupported, fetchWithInsecureTls } from '../misc/environment.js';
 import { getGlobalOptions, setGlobalOptions } from '../misc/global-options.js';
+import { getWriteAttempt, isWriteRejectionStatus } from './write-attempt.js';
 import { getProfileOrThrow, saveLoginProfile, switchProfile, updateProfileServerConfig } from '../profiles/index.js';
-import { isRecord, normalizeSiteUrl } from '../utils/index.js';
+import { isPlainObject, isRecord } from '../utils/object.js';
+import { normalizeSiteUrl } from '../utils/url.js';
 import type {
+  ActionAssistant,
   ClientRequestOptions,
   ClientResponseType,
   FromProfileOptions,
@@ -18,6 +22,24 @@ import type {
 
 const DEFAULT_TIMEOUT = 10000;
 const CONFIG_MAX_AGE = 24 * 60 * 60 * 1000;
+const ACTION_ASSISTANT_HEADER = 'ZenTao-Action-Assistant';
+/** @internal */
+export const captureFileSession = Symbol('captureFileSession');
+
+function serializeActionAssistant(value: ActionAssistant): string {
+  if (typeof value === 'string') return value;
+  const invalidField = /[<>\u0000-\u001f\u007f-\u009f]/;
+  if (!isRecord(value) || typeof value.name !== 'string' || !value.name.trim() || invalidField.test(value.name)
+    || (value.info !== undefined && (typeof value.info !== 'string' || invalidField.test(value.info)))) {
+    throw new ZentaoError('E_INVALID_PARAM', {
+      param: 'actionAssistant',
+      value: 'Expected a non-empty name and optional info without angle brackets or control characters.',
+    });
+  }
+  const name = value.name.trim();
+  const info = value.info?.trim();
+  return info ? `${name} <${info}>` : name;
+}
 
 function isServerConfig(value: unknown): value is ServerConfig {
   return isRecord(value) && typeof value.version === 'string' && value.version.trim().length > 0;
@@ -48,12 +70,6 @@ function buildUrl(baseUrl: string, path: string, query?: ClientRequestOptions['q
   }
 
   return url.toString();
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (!value || typeof value !== 'object') return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
 }
 
 function isInstanceOfGlobal(value: unknown, name: 'FormData' | 'URLSearchParams' | 'Blob' | 'ReadableStream'): boolean {
@@ -111,191 +127,8 @@ function serializeBody(body: unknown, bodyType: ClientRequestOptions['bodyType']
   return JSON.stringify(body);
 }
 
-function createRequestSignal(timeout: number, externalSignal?: AbortSignal): {
-  signal: AbortSignal;
-  cleanup: () => void;
-  didTimeout: () => boolean;
-} {
-  const controller = new AbortController();
-  let timedOut = false;
-  let cleaned = false;
-  let timer: ReturnType<typeof setTimeout>;
-  const cleanup = () => {
-    if (cleaned) return;
-    cleaned = true;
-    clearTimeout(timer);
-    externalSignal?.removeEventListener('abort', abortFromExternal);
-  };
-  const abortFromExternal = () => {
-    controller.abort(externalSignal?.reason);
-    cleanup();
-  };
-  timer = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-    cleanup();
-  }, timeout);
-  timer.unref?.();
-
-  if (externalSignal?.aborted) {
-    abortFromExternal();
-  } else {
-    externalSignal?.addEventListener('abort', abortFromExternal, { once: true });
-  }
-
-  return {
-    signal: controller.signal,
-    cleanup,
-    didTimeout: () => timedOut,
-  };
-}
-
-interface ResponseCleanupState {
-  readonly branches: Set<symbol>;
-  readonly cleanup: () => void;
-  complete: boolean;
-}
-
-function keepResponseSignalUntilBodyEnds(
-  response: Response,
-  cleanup: () => void,
-  state: ResponseCleanupState = { branches: new Set(), cleanup, complete: false },
-): Response {
-  const branch = Symbol();
-  state.branches.add(branch);
-  let branchFinished = false;
-  const finishBranch = (bodyComplete: boolean) => {
-    if (branchFinished) return;
-    branchFinished = true;
-    state.branches.delete(branch);
-    if (!state.complete && (bodyComplete || state.branches.size === 0)) {
-      state.complete = true;
-      state.cleanup();
-    }
-  };
-
-  let prototype: object | null = response;
-  let nativeBodyGetter: (() => ReadableStream<Uint8Array> | null) | undefined;
-  while (prototype && !nativeBodyGetter) {
-    const descriptor = Object.getOwnPropertyDescriptor(prototype, 'body');
-    if (descriptor?.get) {
-      nativeBodyGetter = descriptor.get.bind(response) as () => ReadableStream<Uint8Array> | null;
-    }
-    prototype = Object.getPrototypeOf(prototype);
-  }
-  if (!nativeBodyGetter) {
-    finishBranch(true);
-    return response;
-  }
-  if (!nativeBodyGetter()) {
-    finishBranch(true);
-    return response;
-  }
-
-  let wrappedBody: ReadableStream<Uint8Array> | null | undefined;
-  Object.defineProperty(response, 'body', {
-    configurable: true,
-    get() {
-      const nativeBody = nativeBodyGetter();
-      if (!nativeBody) {
-        wrappedBody = null;
-        finishBranch(true);
-        return null;
-      }
-      if (wrappedBody === undefined) {
-        let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
-        const getReader = () => reader ??= nativeBodyGetter!()!.getReader();
-        wrappedBody = new ReadableStream<Uint8Array>({
-          type: 'bytes',
-          async pull(controller) {
-            let activeReader: ReadableStreamDefaultReader<Uint8Array>;
-            try {
-              activeReader = getReader();
-            } catch (error) {
-              controller.error(error);
-              return;
-            }
-            try {
-              const chunk = await activeReader.read();
-              if (chunk.done) {
-                finishBranch(true);
-                const byobRequest = 'byobRequest' in controller ? controller.byobRequest : null;
-                controller.close();
-                byobRequest?.respond(0);
-              } else {
-                const value = new Uint8Array(chunk.value.byteLength);
-                value.set(chunk.value);
-                controller.enqueue(value);
-              }
-            } catch (error) {
-              finishBranch(true);
-              controller.error(error);
-            }
-          },
-          async cancel(reason) {
-            const activeReader = getReader();
-            try {
-              await activeReader.cancel(reason);
-            } finally {
-              finishBranch(false);
-            }
-          },
-        }, { highWaterMark: 0 });
-      }
-      return wrappedBody;
-    },
-  });
-
-  for (const name of ['arrayBuffer', 'blob', 'formData', 'json', 'text', 'bytes']) {
-    const original = Reflect.get(response, name) as unknown;
-    if (typeof original !== 'function') continue;
-    Object.defineProperty(response, name, {
-      configurable: true,
-      value: (...args: unknown[]) => {
-        if (wrappedBody?.locked) {
-          return Promise.reject(new TypeError('Response body is locked.'));
-        }
-        const nativeBody = nativeBodyGetter();
-        const canConsume = !response.bodyUsed && !nativeBody?.locked;
-        const wrapperReader = canConsume ? response.body?.getReader() : undefined;
-        let result: Promise<unknown>;
-        try {
-          result = Reflect.apply(original, response, args) as Promise<unknown>;
-        } catch (error) {
-          wrapperReader?.releaseLock();
-          throw error;
-        }
-        if (!canConsume) return result;
-        return result.then(
-          (value) => {
-            wrapperReader?.releaseLock();
-            finishBranch(true);
-            return value;
-          },
-          (error) => {
-            wrapperReader?.releaseLock();
-            if (response.bodyUsed) finishBranch(true);
-            throw error;
-          },
-        );
-      },
-    });
-  }
-
-  const clone = response.clone.bind(response);
-  Object.defineProperty(response, 'clone', {
-    configurable: true,
-    value: () => {
-      if (wrappedBody?.locked) throw new TypeError('Response body is locked.');
-      return keepResponseSignalUntilBodyEnds(clone(), cleanup, state);
-    },
-  });
-  return response;
-}
-
 /** 按指定策略解析响应；默认优先 JSON，失败后保留原始文本。 */
-async function parseResponse(response: Response, responseType: ClientResponseType = 'auto'): Promise<unknown> {
-  if (responseType === 'response') return response;
+async function parseResponse(response: Response, responseType: Exclude<ClientResponseType, 'response'> = 'auto'): Promise<unknown> {
   if (responseType === 'arrayBuffer') return response.arrayBuffer();
   if (responseType === 'blob') return response.blob();
   if (responseType === 'text') return response.text();
@@ -335,6 +168,7 @@ export class ZentaoClient {
   private token?: string;
   private readonly timeout?: number;
   private readonly insecure?: boolean;
+  private readonly actionAssistant?: ActionAssistant;
   private profileKey?: string;
   private serverConfig?: ServerConfig;
   private serverConfigFetchedAt?: string;
@@ -362,6 +196,15 @@ export class ZentaoClient {
     this.token = options.token;
     this.timeout = options.timeout;
     this.insecure = options.insecure;
+    this.actionAssistant = options.actionAssistant;
+  }
+
+  /** @internal Check that uploads and their object save still use the same Token. */
+  [captureFileSession](): () => void {
+    const token = this.token;
+    return () => {
+      if (this.token !== token) throw new ZentaoError('E_FILE_SESSION_CHANGED');
+    };
   }
 
   /**
@@ -381,15 +224,19 @@ export class ZentaoClient {
    * @returns 解析后的响应体；当响应为空字符串时返回 `undefined`。
    * @throws {ZentaoError} 可能抛出 `E_HTTP_ERROR`（非 2xx 状态）、`E_NETWORK_ERROR`（底层 fetch 失败）、
    *   `E_TIMEOUT`（超过 `timeout`）、`E_ABORTED`（外部信号取消）或
-   *   `E_INSECURE_BROWSER`（浏览器中开启了 `insecure`）；传入 `ReadableStream` 请求体时会抛
-   *   `E_INVALID_PARAM`。
+   *   `E_INSECURE_BROWSER`（浏览器中开启了 `insecure`）；传入 `ReadableStream` 请求体或无效的
+   *   `actionAssistant` 对象时会抛 `E_INVALID_PARAM`。
    */
   async request(path: string, options: ClientRequestOptions & { responseType: 'response' }): Promise<Response>;
   async request(path: string, options: ClientRequestOptions & { responseType: 'arrayBuffer' }): Promise<ArrayBuffer>;
   async request(path: string, options: ClientRequestOptions & { responseType: 'blob' }): Promise<Blob>;
   async request<T = unknown>(path: string, options?: ClientRequestOptions): Promise<T>;
   async request(path: string, options: ClientRequestOptions = {}): Promise<unknown> {
-    return this.fetch(buildUrl(this.baseUrl, path, options.query), options, this.token);
+    const write = getWriteAttempt(options);
+    if (write) write.phase = 'preparing';
+    const url = buildUrl(this.baseUrl, path, options.query);
+    if (write) write.phase = 'dispatching';
+    return this.fetch(url, options, this.token);
   }
 
   /**
@@ -408,12 +255,23 @@ export class ZentaoClient {
     token?: string,
     fetchOptions: Pick<RequestInit, 'cache' | 'credentials'> = {},
   ): Promise<unknown> {
+    const write = getWriteAttempt(options);
+    if (write) write.phase = 'preparing';
     const globals = getGlobalOptions();
     const method: HttpMethod = options.method ?? 'GET';
     const timeout = options.timeout ?? globals.timeout ?? this.timeout ?? DEFAULT_TIMEOUT;
     const insecure = options.insecure ?? globals.insecure ?? this.insecure;
     assertInsecureSupported(insecure);
     const headers = new Headers(options.headers);
+    const actionAssistant = options.actionAssistant !== undefined
+      ? options.actionAssistant
+      : headers.get(ACTION_ASSISTANT_HEADER)
+        ?? (globals.actionAssistant !== undefined ? globals.actionAssistant : this.actionAssistant);
+    if (actionAssistant !== undefined) {
+      const value = serializeActionAssistant(actionAssistant);
+      if (value === '') headers.delete(ACTION_ASSISTANT_HEADER);
+      else headers.set(ACTION_ASSISTANT_HEADER, value);
+    }
     if (token) {
       headers.set('Token', token);
     }
@@ -429,13 +287,14 @@ export class ZentaoClient {
     }
 
     // 先完成同步序列化，再启动计时器，避免序列化失败遗留活动 timer。
-    const { signal, cleanup, didTimeout } = createRequestSignal(timeout, options.signal);
-    init.signal = signal;
+    const lifetime = new RequestLifetime(timeout, options.signal);
+    init.signal = lifetime.signal;
 
-    let keepResponseSignal = false;
     try {
+      if (write && !lifetime.signal.aborted) write.phase = 'dispatching';
       const response = await fetchWithInsecureTls(insecure, url, init);
       if (!response.ok) {
+        if (write && isWriteRejectionStatus(response.status)) write.outcome = 'rejected';
         throw new ZentaoError('E_HTTP_ERROR', {
           status: response.status,
           statusText: response.statusText,
@@ -447,28 +306,21 @@ export class ZentaoClient {
         });
       }
       if (options.responseType === 'response') {
-        keepResponseSignal = true;
-        return keepResponseSignalUntilBodyEnds(response, cleanup);
+        if (write) write.responseBodyError = cause => lifetime.asError(cause);
+        return lifetime.transferTo(response);
       }
       return await parseResponse(response, options.responseType);
     } catch (error) {
-      if (signal.aborted) {
-        throw new ZentaoError(didTimeout() ? 'E_TIMEOUT' : 'E_ABORTED', undefined, error);
-      }
-      if (error instanceof ZentaoError) throw error;
-      if (error instanceof DOMException && error.name === 'AbortError') {
-        throw new ZentaoError('E_ABORTED', undefined, error);
-      }
-      throw new ZentaoError('E_NETWORK_ERROR', { message: (error as Error).message ?? String(error) }, error);
+      throw lifetime.asError(error);
     } finally {
-      if (!keepResponseSignal) cleanup();
+      lifetime.finish();
     }
   }
 
   /**
    * 匿名获取禅道站点 `/?mode=getconfig` 配置，只需站点地址，无需登录或 profile。
    *
-   * 不发送 API Token，浏览器请求显式省略 Cookie 等凭据，不受 API Token 过期影响。
+   * 不发送 API Token 或操作辅助工具标记，浏览器请求显式省略 Cookie 等凭据，不受 API Token 过期影响。
    *
    * 默认复用不超过 24 小时的缓存；缺失、过期或时间异常时重新获取。
    * `forceRefresh: true` 忽略缓存。同一客户端的并发刷新共用首次调用的传输选项；
@@ -498,6 +350,7 @@ export class ZentaoClient {
 
     const pending = this.fetch(buildUrl(this.siteUrl, '/', { mode: 'getconfig' }), {
       method: 'GET', timeout: options.timeout, insecure: options.insecure, signal: options.signal,
+      actionAssistant: '',
     }, undefined, { cache: 'no-store', credentials: 'omit' }).then(async (config) => {
       if (!isServerConfig(config)) throw new ZentaoError('E_INVALID_ZENTAO_CONFIG');
       parseZentaoVersion(config.version);

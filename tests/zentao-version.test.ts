@@ -1,14 +1,17 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import {
   ZentaoClient, defineModules, defineModuleActions, extendModuleAction, exportRegistry,
   getModule, getModuleAction, getModuleActionParams, getModuleNames, isModuleName,
-  request, setGlobalOptions, getGlobalOptions, type ModuleAction,
+  request, setGlobalOptions, getGlobalOptions, supportsFileBinding, type ModuleAction,
 } from '../src/index';
 import { resetModuleDefinitions } from '../src/modules/registry';
 import { parseZentaoVersion, supportsZentaoVersion, validateMinVersion } from '../src/misc/zentao-version';
 
 const oldVersions = ['22.0', 'biz13.0', 'max8.0', 'ipd5.0'];
+const testtaskVersions = ['22.2', 'biz13.2', 'max8.2', 'ipd5.2'];
 const newVersions = ['22.5', 'biz13.5', 'max8.5', 'ipd5.5'];
+const latestVersions = ['22.7', 'biz13.7', 'max8.7', 'ipd5.7'];
+const version23 = ['23.0', 'biz14.0', 'max9.0', 'ipd6.0'];
 
 afterEach(() => {
   resetModuleDefinitions();
@@ -17,6 +20,59 @@ afterEach(() => {
 });
 
 describe('ZenTao versions and registry filtering', () => {
+  test('the binding capability matches uid validation in every edition independently of file/read', async () => {
+    extendModuleAction('file', 'read', { minVersion: ['99.0'] });
+    const client = new ZentaoClient('https://zentao.test');
+    const transport = spyOn(client, 'request').mockResolvedValue({ status: 'success', id: 1 });
+    try {
+      for (const [i, minimum] of version23.entries()) {
+        setGlobalOptions({ version: latestVersions[i] });
+        expect(await supportsFileBinding()).toBe(false);
+        expect(await supportsFileBinding({ version: minimum })).toBe(true);
+        expect(await supportsFileBinding({ version: minimum + '.1' })).toBe(true);
+        const params = { file: new Blob(['test']), uid: 'binding-check' };
+        await expect(request('file/create', params, { client })).rejects.toMatchObject({
+          code: 'E_UNSUPPORTED_ZENTAO_VERSION', params: { action: 'file/create', version: latestVersions[i] },
+        });
+        setGlobalOptions({ version: minimum });
+        await request('file/create', params, { client });
+      }
+      expect(transport).toHaveBeenCalledTimes(4);
+      await expect(supportsFileBinding({ version: '23.0-rc1' })).rejects.toMatchObject({ code: 'E_INVALID_ZENTAO_VERSION' });
+    } finally { transport.mockRestore(); }
+  });
+
+  test('binding discovery uses cached configuration and reports an unknown version only on an allowed config failure', async () => {
+    const paths: string[] = [];
+    let status = 200;
+    let version = 'ipd5.9';
+    const server = Bun.serve({ port: 0, fetch(req) {
+      const url = new URL(req.url);
+      paths.push(url.pathname + url.search);
+      return Response.json({ version }, { status });
+    } });
+    try {
+      const client = new ZentaoClient(server.url.toString());
+      setGlobalOptions({ client, version: 'ipd6.0' });
+      expect(await supportsFileBinding()).toBe(true);
+      expect(paths).toEqual([]);
+      expect(await supportsFileBinding({ forceRefreshConfig: true })).toBe(false);
+      expect(getGlobalOptions().version).toBe('ipd6.0');
+      setGlobalOptions({ version: undefined });
+      expect(await supportsFileBinding()).toBe(false);
+      expect(paths).toEqual(['/?mode=getconfig']);
+
+      status = 503;
+      await expect(supportsFileBinding({ forceRefreshConfig: true })).rejects.toMatchObject({ code: 'E_HTTP_ERROR' });
+      const skip = { forceRefreshConfig: true, skipVersionCheckOnConfigError: true };
+      expect(await supportsFileBinding(skip)).toBeUndefined();
+      status = 200;
+      version = 'ipd6.0-beta';
+      await expect(supportsFileBinding(skip)).rejects.toMatchObject({ code: 'E_INVALID_ZENTAO_VERSION' });
+      expect(paths).toEqual(Array(4).fill('/?mode=getconfig'));
+    } finally { server.stop(true); }
+  });
+
   test.each([
     ['22.4', false], ['22.5', true], ['22.5.0', true], ['22.5.1', true], ['22.10', true],
     ['biz13.4', false], ['biz13.5', true], ['biz13.10', true],
@@ -47,17 +103,77 @@ describe('ZenTao versions and registry filtering', () => {
     expect(getModule('invalid')).toBeUndefined();
   });
 
-  test('assigns the two historical cohorts including builtin overrides', () => {
+  test('assigns historical, db, knowledge and coder version cohorts including builtin overrides', () => {
     const actions = getModuleNames().flatMap(name => getModule(name)!.actions);
-    expect(actions).toHaveLength(229);
-    expect(actions.filter(action => JSON.stringify(action.minVersion) === JSON.stringify(oldVersions))).toHaveLength(106);
-    expect(actions.filter(action => JSON.stringify(action.minVersion) === JSON.stringify(newVersions))).toHaveLength(123);
+    expect(actions).toHaveLength(370);
+    expect(actions.filter(action => JSON.stringify(action.minVersion) === JSON.stringify(oldVersions))).toHaveLength(107);
+    expect(actions.filter(action => JSON.stringify(action.minVersion) === JSON.stringify(testtaskVersions))).toHaveLength(2);
+    expect(actions.filter(action => JSON.stringify(action.minVersion) === JSON.stringify(newVersions))).toHaveLength(124);
+    expect(actions.filter(action => JSON.stringify(action.minVersion) === JSON.stringify(latestVersions))).toHaveLength(134);
+    expect(actions.filter(action => JSON.stringify(action.minVersion) === JSON.stringify(version23))).toHaveLength(3);
+    expect(getModule('db')!.actions.every(action => JSON.stringify(action.minVersion)
+      === JSON.stringify(latestVersions))).toBe(true);
+    for (const [moduleName, actionName] of [['space', 'list'], ['repo', 'list'], ['repo', 'create'], ['product', 'repos'], ['my', 'createSSH']]) {
+      for (const version of ['22.6', 'biz13.6', 'max8.6', 'ipd5.6']) {
+        expect(getModuleAction(moduleName, actionName, { version })).toBeUndefined();
+      }
+      for (const version of ['22.7', 'biz13.7', 'max8.7', 'ipd5.7']) {
+        expect(getModuleAction(moduleName, actionName, { version })).toBeDefined();
+      }
+    }
+    for (const name of ['knowledgelib', 'knowledge', 'process', 'auditplan', 'nc', 'opportunity',
+      'deliverable', 'baseline', 'change', 'relation', 'workflowgroup', 'resourcecalendar', 'weekly']) {
+      expect(getModule(name)!.actions.every(action => JSON.stringify(action.minVersion)
+        === JSON.stringify(latestVersions))).toBe(true);
+      for (const version of ['22.6', 'biz13.6', 'max8.6', 'ipd5.6']) {
+        expect(getModule(name, { version })).toBeUndefined();
+      }
+      for (const version of latestVersions) {
+        expect(getModule(name, { version })).toBeDefined();
+      }
+    }
     for (const name of ['productplan', 'epic', 'requirement', 'testcase', 'release']) {
       expect(getModuleAction(name, 'update')!.minVersion).toEqual(oldVersions);
     }
     expect(getModuleAction('file', 'create')!.minVersion).toEqual(oldVersions);
     expect(getModuleAction('story', 'getGrades')!.minVersion).toEqual(newVersions);
     expect(exportRegistry().story.actions.find(action => action.name === 'getGrades')!.minVersion).toEqual(newVersions);
+  });
+
+  test('enforces builtin action version boundaries without raising the upload minimum', async () => {
+    resetModuleDefinitions();
+    const client = new ZentaoClient('http://zentao.invalid');
+    const transport = spyOn(client, 'request').mockRejectedValue(new Error('Unexpected request'));
+    try {
+      for (const [module, action, minimums, previous] of [
+        ['story', 'submitReview', oldVersions, ['21.9', 'biz12.9', 'max7.9', 'ipd4.9']],
+        ['story', 'review', latestVersions, ['22.6', 'biz13.6', 'max8.6', 'ipd5.6']],
+        ['testtask', 'linkCase', testtaskVersions, ['22.1', 'biz13.1', 'max8.1', 'ipd5.1']],
+        ['testtask', 'batchAssign', testtaskVersions, ['22.1', 'biz13.1', 'max8.1', 'ipd5.1']],
+        ['setting', 'workHours', version23, latestVersions],
+        ['my', 'profile', version23, latestVersions],
+        ['file', 'read', version23, latestVersions],
+        ['file', 'update', newVersions, ['22.4', 'biz13.4', 'max8.4', 'ipd5.4']],
+        ['file', 'get', newVersions, ['22.4', 'biz13.4', 'max8.4', 'ipd5.4']],
+      ] as const) {
+        expect(getModuleAction(module, action)?.minVersion).toEqual(minimums);
+        for (const version of minimums) {
+          expect(getModuleAction(module, action, { version })).toBeDefined();
+          expect(getModuleAction(module, action, { version: `${version}.1` })).toBeDefined();
+        }
+        for (const version of previous) {
+          expect(getModuleAction(module, action, { version })).toBeUndefined();
+          setGlobalOptions({ version });
+          await expect(request(`${module}/${action}`, { fileID: 1 }, { client })).rejects.toMatchObject({
+            code: 'E_UNSUPPORTED_ZENTAO_VERSION', details: { version, minVersion: minimums },
+          });
+        }
+      }
+      for (const version of oldVersions) {
+        expect(getModuleAction('file', 'create', { version })).toBeDefined();
+      }
+      expect(transport).not.toHaveBeenCalled();
+    } finally { transport.mockRestore(); }
   });
 
   test('filters all query helpers without consulting globals or modifying registry references', () => {
@@ -75,7 +191,7 @@ describe('ZenTao versions and registry filtering', () => {
     expect(getModuleAction('story', 'ls', { version: '22.0' })?.name).toBe('list');
     expect(getModuleActionParams('doc', 'createMyDoc', { version: '22.0', roles: ['body'] })).toEqual([]);
     expect(getModuleActionParams('doc', 'createMyDoc', { version: '22.5', roles: ['body'] }).length).toBeGreaterThan(0);
-    expect(getModuleNames()).toHaveLength(26);
+    expect(getModuleNames()).toHaveLength(43);
     expect(getModuleNames({ version: '22.0' })).toHaveLength(19);
     expect(getModuleNames({ version: '21.9' })).toEqual([]);
     expect(getModule('doc', { version: '22.0' })).toBeUndefined();

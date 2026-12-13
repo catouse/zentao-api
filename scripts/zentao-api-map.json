@@ -1,18 +1,154 @@
 {
-  "get /my/todos": {"module": "my", "name": "todos", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /my/tasks": {"module": "my", "name": "tasks", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /my/bugs": {"module": "my", "name": "bugs", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /my/stories": {"module": "my", "name": "stories", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /my/epics": {"module": "my", "name": "epics", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /my/requirements": {"module": "my", "name": "requirements", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /my/testtasks": {"module": "my", "name": "testtasks", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /my/projects": {"module": "my", "name": "projects", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /my/feedbacks": {"module": "my", "name": "feedbacks", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /my/tickets": {"module": "my", "name": "tickets", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /my/testcases": {"module": "my", "name": "testcases", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /my/meetings": {"module": "my", "name": "meetings", "resultGetter": "meetings", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /my/issues": {"module": "my", "name": "issues", "resultGetter": "issues", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /my/risks": {"module": "my", "name": "risks", "resultGetter": "risks", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /my/todos": {
+    "resultObjectType": "todo",
+    "module": "my",
+    "name": "todos",
+    "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"],
+    "params": [
+      {"name":"status","required":false,"type":"string","description":"待办状态；browseType=undone 时传 undone。"},
+      {"name":"browseType","required":false,"type":"string","description":"状态，默认是all","defaultValue":"all","options":[{"value":"all","label":"全部"},{"value":"today","label":"今天"},{"value":"thisWeek","label":"本周"},{"value":"thisMonth","label":"本月"},{"value":"future","label":"将来"},{"value":"undone","label":"未完成，需同时传 status=undone"},{"value":"cycle","label":"周期待办"},{"value":"assignedToOther","label":"指派他人"}]},
+      {"name":"orderBy","required":false,"type":"string","description":"排序(date_desc,status,begin 日期/状态/开始时间)"},
+      {"name":"recPerPage","required":false,"type":"number","description":"每页数量，不超过1000"},
+      {"name":"pageID","required":false,"type":"number","description":"页码，从第1页开始"}
+    ]
+  },
+  "get /my/tasks": {
+    "resultObjectType": "task",
+    "module": "my",
+    "name": "tasks",
+    "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"],
+    "params": [
+      {"name":"param","required":false,"type":"string","description":"搜索参数；browseType=bysearch 或 bySearch 时必填。"},
+      {"name":"browseType","required":false,"type":"string","description":"状态，默认是assignedTo，取值区分大小写","defaultValue":"assignedTo","options":[{"value":"assignedTo","label":"指派给我"},{"value":"openedBy","label":"由我创建"},{"value":"finishedBy","label":"由我完成"},{"value":"myInvolved","label":"由我参与"},{"value":"closedBy","label":"由我关闭"},{"value":"canceledBy","label":"由我取消"},{"value":"assignedBy","label":"由我指派"},{"value":"bysearch","label":"按查询搜索，需同时传 param"}]},
+      {"name":"orderBy","required":false,"type":"string","description":"排序","options":[{"value":"id_asc","label":"ID 升序"},{"value":"id_desc","label":"ID 降序"},{"value":"name_asc","label":"名称 升序"},{"value":"name_desc","label":"名称 降序"},{"value":"status_asc","label":"状态 升序"},{"value":"status_desc","label":"状态 降序"},{"value":"pri_asc","label":"优先级 升序"},{"value":"pri_desc","label":"优先级 降序"}]},
+      {"name":"recPerPage","required":false,"type":"number","description":"每页数量，不超过1000"},
+      {"name":"pageID","required":false,"type":"number","description":"页码，从第1页开始"},
+      {"name":"filters","required":false,"type":"array","description":"搜索条件数组，每项包含 field/operator/value/join/group；field 必须是该接口支持的搜索字段，operator 使用该接口搜索配置支持的操作符。支持搜索字段：name(任务名称，示例：关键字)；keywords(关键词，示例：关键字)；id(编号，示例：1)；status(任务状态，枚举：wait 未开始 | doing 进行中 | done 已完成 | pause 已暂停 | cancel 已取消 | closed 已关闭)；desc(任务描述，示例：关键字)；assignedTo(指派给，用户，示例：admin)；pri(优先级，枚举：1 | 2 | 3 | 4)；project(所属项目，示例：all)；execution(所属执行，示例：all)；module(所属模块，示例：all)；estimate(最初预计，示例：关键字)；left(预计剩余，示例：关键字)；consumed(总计消耗，示例：关键字)；type(任务类型，枚举：design 设计 | devel 开发 | request 需求 | test 测试 | study 研究 | discuss 讨论 | ui 界面 | affair 事务 | misc 其他)；story(相关用户故事，示例：all)；fromBug(来源Bug编号，枚举：design 设计 | devel 开发 | request 需求 | test 测试 | study 研究 | discuss 讨论 | ui 界面 | affair 事务 | misc 其他)；closedReason(关闭原因，枚举：done 已完成 | cancel 已取消)；openedBy(由谁创建，用户，示例：admin)；finishedBy(由谁完成，用户，示例：admin)；closedBy(由谁关闭，用户，示例：admin)；canceledBy(由谁取消，用户，示例：admin)；lastEditedBy(最后修改，用户，示例：admin)；mailto(抄送给，用户，示例：admin)；openedDate(创建日期，示例：2026-01-01)；deadline(截止日期，示例：2026-01-01)；estStarted(预计开始，示例：2026-01-01)；realStarted(实际开始，示例：2026-01-01)；assignedDate(指派日期，示例：2026-01-01)；finishedDate(实际完成，示例：2026-01-01)；closedDate(关闭时间，示例：2026-01-01)；canceledDate(取消时间，示例：2026-01-01)；lastEditedDate(最后修改日期，示例：2026-01-01)；activatedDate(激活日期，示例：2026-01-01)","style":"deepObject","explode":true},
+      {"name":"groupJoin","required":false,"type":"string","description":"条件组之间的连接方式","options":[{"value":"and","label":"and"},{"value":"or","label":"or"}]}
+    ]
+  },
+  "get /my/bugs": {
+    "resultObjectType": "bug",
+    "module": "my",
+    "name": "bugs",
+    "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"],
+    "params": [
+      {"name":"param","required":false,"type":"string","description":"搜索参数；browseType=bysearch 或 bySearch 时必填。"},
+      {"name":"browseType","required":false,"type":"string","description":"状态，默认是assignedTo，取值取自 zt_bug 的字段名（区分大小写）","defaultValue":"assignedTo","options":[{"value":"assignedTo","label":"指派给我"},{"value":"openedBy","label":"由我创建"},{"value":"resolvedBy","label":"由我解决"},{"value":"closedBy","label":"由我关闭"},{"value":"assignedBy","label":"由我指派"},{"value":"bysearch","label":"按查询搜索，需同时传 param"}]},
+      {"name":"orderBy","required":false,"type":"string","description":"排序","options":[{"value":"id_asc","label":"ID 升序"},{"value":"id_desc","label":"ID 降序"},{"value":"title_asc","label":"标题 升序"},{"value":"title_desc","label":"标题 降序"},{"value":"status_asc","label":"状态 升序"},{"value":"status_desc","label":"状态 降序"},{"value":"severity_asc","label":"严重程度 升序"},{"value":"severity_desc","label":"严重程度 降序"}]},
+      {"name":"recPerPage","required":false,"type":"number","description":"每页数量，不超过1000"},
+      {"name":"pageID","required":false,"type":"number","description":"页码，从第1页开始"},
+      {"name":"filters","required":false,"type":"array","description":"搜索条件数组，每项包含 field/operator/value/join/group；field 必须是该接口支持的搜索字段，operator 使用该接口搜索配置支持的操作符。支持搜索字段：title(Bug标题，示例：关键字)；module(所属模块，模块，示例：0)；keywords(关键词，示例：关键字)；steps(重现步骤，示例：关键字)；assignedTo(指派给，用户，示例：admin)；resolvedBy(解决者，用户，示例：admin)；status(Bug状态，枚举：active 激活 | resolved 已解决 | closed 已关闭)；confirmed(是否确认，枚举：1 已确认 | 0 未确认)；story(相关需求，示例：关键字)；project(所属项目，示例：all)；product(所属产品，示例：all)；branch(branch，示例：all)；plan(所属计划，示例：all)；id(Bug编号，示例：1)；execution(所属执行，执行，示例：3)；severity(严重程度，枚举：1 | 2 | 3 | 4)；pri(优先级，枚举：1 | 2 | 3 | 4)；type(Bug类型，枚举：codeerror 代码错误 | config 配置相关 | install 安装部署 | security 安全相关 | performance 性能问题 | standard 标准规范 | automation 测试脚本 | designdefect 设计缺陷 | codeimprovement 代码改进 | others 其他)；os(操作系统，枚举：all 全部 | windows Windows | win11 Windows 11 | win10 Windows 10 | win8 Windows 8 | win7 Windows 7 | winxp Windows XP | osx Mac OS | android Android | ios IOS | linux Linux | ubuntu Ubuntu | chromeos Chrome OS | fedora Fedora | unix Unix | others 其他)；browser(浏览器，枚举：all 全部 | chrome Chrome | edge Edge | ie IE系列 | ie11 IE11 | ie10 IE10 | ie9 IE9 | ie8 IE8 | firefox firefox系列 | opera Opera系列 | safari | 360 360浏览器 | qq QQ浏览器 | other 其他)；resolution(解决方案，枚举：bydesign 设计如此 | duplicate 重复Bug | external 外部原因 | fixed 已解决 | notrepro 无法重现 | postponed 延期处理 | willnotfix 不予解决 | tostory 转为用户故事)；activatedCount(激活次数，示例：关键字)；toTask(转任务，示例：关键字)；toStory(转用户故事，示例：关键字)；openedBy(由谁创建，用户，示例：admin)；closedBy(由谁关闭，用户，示例：admin)；lastEditedBy(修改者，用户，示例：admin)；mailto(抄送给，用户，示例：admin)；openedBuild(影响版本，示例：builds)；resolvedBuild(解决版本，示例：builds)；openedDate(创建日期，示例：2026-01-01)；assignedDate(指派日期，示例：2026-01-01)；resolvedDate(解决日期，示例：2026-01-01)；closedDate(关闭日期，示例：2026-01-01)；lastEditedDate(修改日期，示例：2026-01-01)；deadline(截止日期，示例：2026-01-01)；activatedDate(激活时间，示例：2026-01-01)","style":"deepObject","explode":true},
+      {"name":"groupJoin","required":false,"type":"string","description":"条件组之间的连接方式","options":[{"value":"and","label":"and"},{"value":"or","label":"or"}]}
+    ]
+  },
+  "get /my/stories": {
+    "resultObjectType": "story",
+    "module": "my",
+    "name": "stories",
+    "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"],
+    "params": [
+      {"name":"param","required":false,"type":"string","description":"搜索参数；browseType=bysearch 或 bySearch 时必填。"},
+      {"name":"browseType","required":false,"type":"string","description":"状态，默认是assignedTo，取值区分大小写","defaultValue":"assignedTo","options":[{"value":"all","label":"全部"},{"value":"assignedTo","label":"指派给我"},{"value":"openedBy","label":"由我创建"},{"value":"reviewBy","label":"待我评审"},{"value":"reviewedBy","label":"我评审过"},{"value":"closedBy","label":"由我关闭"},{"value":"assignedBy","label":"由我指派"},{"value":"bysearch","label":"按查询搜索，需同时传 param"}]},
+      {"name":"orderBy","required":false,"type":"string","description":"排序","options":[{"value":"id_asc","label":"ID 升序"},{"value":"id_desc","label":"ID 降序"},{"value":"title_asc","label":"标题 升序"},{"value":"title_desc","label":"标题 降序"},{"value":"status_asc","label":"状态 升序"},{"value":"status_desc","label":"状态 降序"}]},
+      {"name":"recPerPage","required":false,"type":"number","description":"每页数量，不超过1000"},
+      {"name":"pageID","required":false,"type":"number","description":"页码，从第1页开始"},
+      {"name":"filters","required":false,"type":"array","description":"搜索条件数组，每项包含 field/operator/value/join/group；field 必须是该接口支持的搜索字段，operator 使用该接口搜索配置支持的操作符。支持搜索字段：title(需求名称，示例：关键字)；id(编号，示例：1)；keywords(关键词，示例：关键字)；status(当前状态，枚举：draft 草稿 | reviewing 评审中 | active 激活 | changing 变更中 | closed 已关闭)；pri(优先级，枚举：1 | 2 | 3 | 4)；module(所属模块，示例：all)；stage(所处阶段，枚举：wait 未开始 | planned 已计划 | projected 研发立项 | designing 设计中 | designed 设计完毕 | developing 研发中 | developed 研发完毕 | testing 测试中 | tested 测试完毕 | verified 已验收 | rejected 验收失败 | delivering 交付中 | delivered 已交付 | released 已发布 | closed 已关闭)；product(所属产品，示例：all)；branch(branch，示例：all)；grade(需求层级，示例：all)；plan(所属计划，示例：all)；release(所属发布，示例：all)；estimate(预计小时，示例：关键字)；source(来源，枚举：customer 客户 | user 用户 | po 产品经理 | market 市场 | service 客服 | operation 运营 | support 技术支持 | competitor 竞争对手 | partner 合作伙伴 | dev 开发人员 | tester 测试人员 | bug Bug | forum 论坛 | other 其他)；sourceNote(来源备注，示例：关键字)；fromBug(来源Bug，示例：关键字)；category(类别，枚举：feature 功能 | interface 接口 | performance 性能 | safe 安全 | experience 体验 | improve 改进 | other 其他)；openedBy(由谁创建，用户，示例：admin)；reviewedBy(已评审人，用户，示例：admin)；result(评审结果，枚举：pass 确认通过 | revert 撤销变更 | clarify 有待明确 | reject 拒绝)；assignedTo(指派给，用户，示例：admin)；closedBy(由谁关闭，用户，示例：admin)；lastEditedBy(最后修改，用户，示例：admin)；mailto(抄送给，用户，示例：admin)；closedReason(关闭原因，枚举：done 已完成 | subdivided 已拆分 | duplicate 重复 | postponed 延期 | willnotdo 不做 | cancel 已取消 | bydesign 设计如此)；version(版本号，示例：关键字)；openedDate(创建日期，示例：2026-01-01)；reviewedDate(评审时间，示例：2026-01-01)；assignedDate(指派日期，示例：2026-01-01)；closedDate(关闭日期，示例：2026-01-01)；lastEditedDate(最后修改日期，示例：2026-01-01)；activatedDate(激活日期，示例：2026-01-01)","style":"deepObject","explode":true},
+      {"name":"groupJoin","required":false,"type":"string","description":"条件组之间的连接方式","options":[{"value":"and","label":"and"},{"value":"or","label":"or"}]}
+    ]
+  },
+  "get /my/epics": {
+    "resultObjectType": "epic",
+    "module": "my",
+    "name": "epics",
+    "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"],
+    "params": [
+      {"name":"param","required":false,"type":"string","description":"搜索参数；browseType=bysearch 或 bySearch 时必填。"},
+      {"name":"browseType","required":false,"type":"string","description":"状态，默认是assignedTo，取值区分大小写","defaultValue":"assignedTo","options":[{"value":"all","label":"全部"},{"value":"assignedTo","label":"指派给我"},{"value":"openedBy","label":"由我创建"},{"value":"reviewBy","label":"待我评审"},{"value":"reviewedBy","label":"我评审过"},{"value":"closedBy","label":"由我关闭"},{"value":"assignedBy","label":"由我指派"},{"value":"bysearch","label":"按查询搜索，需同时传 param"}]},
+      {"name":"orderBy","required":false,"type":"string","description":"排序","options":[{"value":"id_asc","label":"ID 升序"},{"value":"id_desc","label":"ID 降序"},{"value":"title_asc","label":"标题 升序"},{"value":"title_desc","label":"标题 降序"},{"value":"status_asc","label":"状态 升序"},{"value":"status_desc","label":"状态 降序"}]},
+      {"name":"recPerPage","required":false,"type":"number","description":"每页数量，不超过1000"},
+      {"name":"pageID","required":false,"type":"number","description":"页码，从第1页开始"},
+      {"name":"filters","required":false,"type":"array","description":"搜索条件数组，每项包含 field/operator/value/join/group；field 必须是该接口支持的搜索字段，operator 使用该接口搜索配置支持的操作符。支持搜索字段：title(需求名称，示例：关键字)；id(编号，示例：1)；keywords(关键词，示例：关键字)；status(当前状态，枚举：draft 草稿 | reviewing 评审中 | active 激活 | changing 变更中 | closed 已关闭)；pri(优先级，枚举：1 | 2 | 3 | 4)；module(所属模块，示例：all)；stage(所处阶段，枚举：wait 未开始 | planned 已计划 | projected 研发立项 | designing 设计中 | designed 设计完毕 | developing 研发中 | developed 研发完毕 | testing 测试中 | tested 测试完毕 | verified 已验收 | rejected 验收失败 | delivering 交付中 | delivered 已交付 | released 已发布 | closed 已关闭)；product(所属产品，示例：all)；branch(branch，示例：all)；grade(需求层级，示例：all)；plan(所属计划，示例：all)；release(所属发布，示例：all)；estimate(预计小时，示例：关键字)；source(来源，枚举：customer 客户 | user 用户 | po 产品经理 | market 市场 | service 客服 | operation 运营 | support 技术支持 | competitor 竞争对手 | partner 合作伙伴 | dev 开发人员 | tester 测试人员 | bug Bug | forum 论坛 | other 其他)；sourceNote(来源备注，示例：关键字)；fromBug(来源Bug，示例：关键字)；category(类别，枚举：feature 功能 | interface 接口 | performance 性能 | safe 安全 | experience 体验 | improve 改进 | other 其他)；openedBy(由谁创建，用户，示例：admin)；reviewedBy(已评审人，用户，示例：admin)；result(评审结果，枚举：pass 确认通过 | revert 撤销变更 | clarify 有待明确 | reject 拒绝)；assignedTo(指派给，用户，示例：admin)；closedBy(由谁关闭，用户，示例：admin)；lastEditedBy(最后修改，用户，示例：admin)；mailto(抄送给，用户，示例：admin)；closedReason(关闭原因，枚举：done 已完成 | subdivided 已拆分 | duplicate 重复 | postponed 延期 | willnotdo 不做 | cancel 已取消 | bydesign 设计如此)；version(版本号，示例：关键字)；openedDate(创建日期，示例：2026-01-01)；reviewedDate(评审时间，示例：2026-01-01)；assignedDate(指派日期，示例：2026-01-01)；closedDate(关闭日期，示例：2026-01-01)；lastEditedDate(最后修改日期，示例：2026-01-01)；activatedDate(激活日期，示例：2026-01-01)","style":"deepObject","explode":true},
+      {"name":"groupJoin","required":false,"type":"string","description":"条件组之间的连接方式","options":[{"value":"and","label":"and"},{"value":"or","label":"or"}]}
+    ]
+  },
+  "get /my/requirements": {
+    "resultObjectType": "requirement",
+    "module": "my",
+    "name": "requirements",
+    "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"],
+    "params": [
+      {"name":"param","required":false,"type":"string","description":"搜索参数；browseType=bysearch 或 bySearch 时必填。"},
+      {"name":"browseType","required":false,"type":"string","description":"状态，默认是assignedTo，取值区分大小写","defaultValue":"assignedTo","options":[{"value":"all","label":"全部"},{"value":"assignedTo","label":"指派给我"},{"value":"openedBy","label":"由我创建"},{"value":"reviewBy","label":"待我评审"},{"value":"reviewedBy","label":"我评审过"},{"value":"closedBy","label":"由我关闭"},{"value":"assignedBy","label":"由我指派"},{"value":"bysearch","label":"按查询搜索，需同时传 param"}]},
+      {"name":"orderBy","required":false,"type":"string","description":"排序","options":[{"value":"id_asc","label":"ID 升序"},{"value":"id_desc","label":"ID 降序"},{"value":"title_asc","label":"标题 升序"},{"value":"title_desc","label":"标题 降序"},{"value":"status_asc","label":"状态 升序"},{"value":"status_desc","label":"状态 降序"}]},
+      {"name":"recPerPage","required":false,"type":"number","description":"每页数量，不超过1000"},
+      {"name":"pageID","required":false,"type":"number","description":"页码，从第1页开始"},
+      {"name":"filters","required":false,"type":"array","description":"搜索条件数组，每项包含 field/operator/value/join/group；field 必须是该接口支持的搜索字段，operator 使用该接口搜索配置支持的操作符。支持搜索字段：title(需求名称，示例：关键字)；id(编号，示例：1)；keywords(关键词，示例：关键字)；status(当前状态，枚举：draft 草稿 | reviewing 评审中 | active 激活 | changing 变更中 | closed 已关闭)；pri(优先级，枚举：1 | 2 | 3 | 4)；module(所属模块，示例：all)；stage(所处阶段，枚举：wait 未开始 | planned 已计划 | projected 研发立项 | designing 设计中 | designed 设计完毕 | developing 研发中 | developed 研发完毕 | testing 测试中 | tested 测试完毕 | verified 已验收 | rejected 验收失败 | delivering 交付中 | delivered 已交付 | released 已发布 | closed 已关闭)；product(所属产品，示例：all)；branch(branch，示例：all)；grade(需求层级，示例：all)；plan(所属计划，示例：all)；release(所属发布，示例：all)；estimate(预计小时，示例：关键字)；source(来源，枚举：customer 客户 | user 用户 | po 产品经理 | market 市场 | service 客服 | operation 运营 | support 技术支持 | competitor 竞争对手 | partner 合作伙伴 | dev 开发人员 | tester 测试人员 | bug Bug | forum 论坛 | other 其他)；sourceNote(来源备注，示例：关键字)；fromBug(来源Bug，示例：关键字)；category(类别，枚举：feature 功能 | interface 接口 | performance 性能 | safe 安全 | experience 体验 | improve 改进 | other 其他)；openedBy(由谁创建，用户，示例：admin)；reviewedBy(已评审人，用户，示例：admin)；result(评审结果，枚举：pass 确认通过 | revert 撤销变更 | clarify 有待明确 | reject 拒绝)；assignedTo(指派给，用户，示例：admin)；closedBy(由谁关闭，用户，示例：admin)；lastEditedBy(最后修改，用户，示例：admin)；mailto(抄送给，用户，示例：admin)；closedReason(关闭原因，枚举：done 已完成 | subdivided 已拆分 | duplicate 重复 | postponed 延期 | willnotdo 不做 | cancel 已取消 | bydesign 设计如此)；version(版本号，示例：关键字)；openedDate(创建日期，示例：2026-01-01)；reviewedDate(评审时间，示例：2026-01-01)；assignedDate(指派日期，示例：2026-01-01)；closedDate(关闭日期，示例：2026-01-01)；lastEditedDate(最后修改日期，示例：2026-01-01)；activatedDate(激活日期，示例：2026-01-01)","style":"deepObject","explode":true},
+      {"name":"groupJoin","required":false,"type":"string","description":"条件组之间的连接方式","options":[{"value":"and","label":"and"},{"value":"or","label":"or"}]}
+    ]
+  },
+  "get /my/testtasks": {
+    "resultObjectType": "testtask",
+    "module": "my",
+    "name": "testtasks",
+    "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"],
+    "params": [
+      {"name":"param","required":false,"type":"string","description":"搜索参数；browseType=bysearch 或 bySearch 时必填。"},
+      {"name":"browseType","required":false,"type":"string","description":"状态，默认是assignedTo，接口固定返回“我参与的未完成测试单”","defaultValue":"assignedTo","options":[{"value":"assignedTo","label":"我参与的"},{"value":"bySearch","label":"按查询搜索，需同时传 param"}]},
+      {"name":"orderBy","required":false,"type":"string","description":"排序","options":[{"value":"id_asc","label":"ID 升序"},{"value":"id_desc","label":"ID 降序"},{"value":"name_asc","label":"名称 升序"},{"value":"name_desc","label":"名称 降序"},{"value":"status_asc","label":"状态 升序"},{"value":"status_desc","label":"状态 降序"}]},
+      {"name":"recPerPage","required":false,"type":"number","description":"每页数量，不超过1000"},
+      {"name":"pageID","required":false,"type":"number","description":"页码，从第1页开始"}
+    ]
+  },
+  "get /my/projects": {"resultObjectType": "project","module": "my", "name": "projects", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /my/feedbacks": {"resultObjectType": "feedback","module": "my", "name": "feedbacks", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /my/tickets": {"resultObjectType": "ticket","module": "my", "name": "tickets", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /my/testcases": {
+    "resultObjectType": "testcase",
+    "module": "my",
+    "name": "testcases",
+    "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"],
+    "params": [
+      {"name":"param","required":false,"type":"string","description":"搜索参数；browseType=bysearch 或 bySearch 时必填。"},
+      {"name":"browseType","required":false,"type":"string","description":"状态，默认是assigntome","defaultValue":"assigntome","options":[{"value":"assigntome","label":"指派给我"},{"value":"openedbyme","label":"我创建的"},{"value":"bysearch","label":"按查询搜索，需同时传 param"}]},
+      {"name":"orderBy","required":false,"type":"string","description":"排序","options":[{"value":"id_asc","label":"ID 升序"},{"value":"id_desc","label":"ID 降序"},{"value":"title_asc","label":"标题 升序"},{"value":"title_desc","label":"标题 降序"},{"value":"status_asc","label":"状态 升序"},{"value":"status_desc","label":"状态 降序"}]},
+      {"name":"recPerPage","required":false,"type":"number","description":"每页数量，不超过1000"},
+      {"name":"pageID","required":false,"type":"number","description":"页码，从第1页开始"},
+      {"name":"filters","required":false,"type":"array","description":"搜索条件数组，每项包含 field/operator/value/join/group；field 必须是该接口支持的搜索字段，operator 使用该接口搜索配置支持的操作符。支持搜索字段：title(用例名称，示例：关键字)；story(关联需求，示例：all)；id(用例编号，示例：1)；keywords(关键词，示例：关键字)；lastEditedBy(修改者，用户，示例：admin)；type(用例类型，枚举：unit 单元测试 | interface 接口测试 | feature 功能测试 | install 安装部署 | config 配置相关 | performance 性能测试 | security 安全相关 | other 其他)；auto(自动化，枚举：auto 是 | no 否)；openedBy(由谁创建，用户，示例：admin)；status(用例状态，枚举：wait 待评审 | normal 正常 | blocked 被阻塞 | investigate 研究中)；product(所属产品，示例：all)；branch(branch，示例：all)；stage(适用环节，枚举：unittest 单元测试环节 | feature 功能测试环节 | intergrate 集成测试环节 | system 系统测试环节 | smoke 冒烟测试环节 | bvt 版本验证环节)；module(所属模块，模块，示例：0)；pri(优先级，枚举：3 | 1 | 2 | 4)；lib(所属库，示例：all)；lastRunner(执行人，用户，示例：admin)；lastRunResult(结果，枚举：pass 通过 | fail 失败 | blocked 阻塞 | null 未执行)；lastRunDate(执行时间，示例：2026-01-01)；openedDate(创建日期，示例：2026-01-01)；lastEditedDate(修改日期，示例：2026-01-01)；scene(所属场景，示例：all)","style":"deepObject","explode":true},
+      {"name":"groupJoin","required":false,"type":"string","description":"条件组之间的连接方式","options":[{"value":"and","label":"and"},{"value":"or","label":"or"}]}
+    ]
+  },
+  "get /my/meetings": {"resultObjectType": "meeting","module": "my", "name": "meetings", "resultGetter": "meetings", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /my/issues": {
+    "resultObjectType": "issue",
+    "module": "my",
+    "name": "issues",
+    "resultGetter": "issues",
+    "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"],
+    "params": [
+      {"name":"param","required":false,"type":"string","description":"搜索参数；browseType=bysearch 或 bySearch 时必填。"},
+      {"name":"browseType","required":false,"type":"string","description":"状态，默认是assignedTo，取值取自 zt_issue 的字段名","defaultValue":"assignedTo","options":[{"value":"assignedTo","label":"指派给我"},{"value":"createdBy","label":"由我创建"},{"value":"resolvedBy","label":"由我解决"},{"value":"closedBy","label":"由我关闭"},{"value":"assignedBy","label":"由我指派"},{"value":"bysearch","label":"按查询搜索，需同时传 param"}]},
+      {"name":"orderBy","required":false,"type":"string","description":"排序","options":[{"value":"id_asc","label":"ID 升序"},{"value":"id_desc","label":"ID 降序"},{"value":"title_asc","label":"标题 升序"},{"value":"title_desc","label":"标题 降序"},{"value":"severity_asc","label":"严重程度 升序"},{"value":"severity_desc","label":"严重程度 降序"},{"value":"status_asc","label":"状态 升序"},{"value":"status_desc","label":"状态 降序"}]},
+      {"name":"recPerPage","required":false,"type":"number","description":"每页数量，不超过1000"},
+      {"name":"pageID","required":false,"type":"number","description":"页码，从第1页开始"}
+    ]
+  },
+  "get /my/risks": {
+    "resultObjectType": "risk",
+    "module": "my",
+    "name": "risks",
+    "resultGetter": "risks",
+    "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"],
+    "params": [
+      {"name":"param","required":false,"type":"string","description":"搜索参数；browseType=bysearch 或 bySearch 时必填。"},
+      {"name":"browseType","required":false,"type":"string","description":"状态，默认是assignedTo，取值取自 zt_risk 的字段名","defaultValue":"assignedTo","options":[{"value":"assignedTo","label":"指派给我"},{"value":"createdBy","label":"由我创建"},{"value":"closedBy","label":"由我关闭"},{"value":"assignedBy","label":"由我指派"},{"value":"bysearch","label":"按查询搜索，需同时传 param"}]},
+      {"name":"orderBy","required":false,"type":"string","description":"排序","options":[{"value":"id_asc","label":"ID 升序"},{"value":"id_desc","label":"ID 降序"},{"value":"name_asc","label":"名称 升序"},{"value":"name_desc","label":"名称 降序"},{"value":"status_asc","label":"状态 升序"},{"value":"status_desc","label":"状态 降序"},{"value":"pri_asc","label":"优先级 升序"},{"value":"pri_desc","label":"优先级 降序"}]},
+      {"name":"recPerPage","required":false,"type":"number","description":"每页数量，不超过1000"},
+      {"name":"pageID","required":false,"type":"number","description":"页码，从第1页开始"},
+      {"name":"filters","required":false,"type":"array","description":"搜索条件数组，每项包含 field/operator/value/join/group；field 必须是该接口支持的搜索字段，operator 使用该接口搜索配置支持的操作符。支持搜索字段：activateBy,actualClosedDate,assignedTo,cancelBy,category,createdBy,createdDate,editedBy,editedDate,hangupBy,id,identifiedDate,impact,name,plannedClosedDate,prevention,pri,probability,project,rate,remedy,resolution,resolvedBy,source,status,strategy,trackedBy","style":"deepObject","explode":true},
+      {"name":"groupJoin","required":false,"type":"string","description":"条件组之间的连接方式","options":[{"value":"and","label":"and"},{"value":"or","label":"or"}]}
+    ]
+  },
   "get /programs/{programID}/products": {"name": "programProducts", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "get /programs/{programID}/projects": {"name": "programProjects", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "get /projects/{projectID}/executions": {"name": "projectExecutions", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
@@ -22,109 +158,109 @@
   "get /executions/{executionID}/risks": {"name": "executionRisks", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "get /projects/{projectID}/meetings": {"name": "projectMeetings", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "get /executions/{executionID}/meetings": {"name": "executionMeetings", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /projects/{projectID}/members": {"name": "projectMembers", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /executions/{executionID}/members": {"name": "executionMembers", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /projects/team": {"module": "project", "name": "team", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /projects/{projectID}/members": {"resultObjectType": "team","name": "projectMembers", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /executions/{executionID}/members": {"resultObjectType": "team","name": "executionMembers", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /projects/team": {"resultObjectType": "team","module": "project", "name": "team", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "post /projects/{projectID}/close": {"module": "project", "name": "close", "type": "action", "resultType": "text", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "post /products/{productID}/close": {"module": "product", "name": "close", "type": "action", "resultType": "text", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /executions/team": {"module": "execution", "name": "team", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /executions/team": {"resultObjectType": "team","module": "execution", "name": "team", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "post /executions/{executionID}/close": {"module": "execution", "name": "close", "type": "action", "resultType": "text", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "post /projects/{projectID}/stories": {"module": "project", "name": "createStory", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /products/{productID}/story/modules": {"module": "story", "name": "modules", "resultGetter": "tree", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "post /products/{productID}/story/modules": {"module": "product", "name": "createStoryModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "put /story/modules/{moduleID}": {"module": "story", "name": "updateModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /projects/{projectID}/stories": {"resultObjectType": "story","module": "project", "name": "createStory", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /products/{productID}/story/modules": {"resultObjectType": "module","module": "story", "name": "modules", "resultGetter": "tree", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /products/{productID}/story/modules": {"resultObjectType": "module","module": "product", "name": "createStoryModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "put /story/modules/{moduleID}": {"resultObjectType": null,"module": "story", "name": "updateModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "delete /story/modules/{moduleID}": {"module": "story", "name": "deleteModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "post /projects/{projectID}/bugs": {"module": "project", "name": "createBug", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /projects/{projectID}/bugs": {"resultObjectType": "bug","module": "project", "name": "createBug", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "get /epics/{storyID}": {"resultGetter": "epic", "minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /requirements/{storyID}": {"resultGetter": "requirement", "minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
-  "get /products/{productID}/bug/modules": {"module": "bug", "name": "modules", "resultGetter": "tree", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "post /products/{productID}/bug/modules": {"module": "product", "name": "createBugModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "put /bug/modules/{moduleID}": {"module": "bug", "name": "updateModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /products/{productID}/bug/modules": {"resultObjectType": "module","module": "bug", "name": "modules", "resultGetter": "tree", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /products/{productID}/bug/modules": {"resultObjectType": "module","module": "product", "name": "createBugModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "put /bug/modules/{moduleID}": {"resultObjectType": null,"module": "bug", "name": "updateModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "delete /bug/modules/{moduleID}": {"module": "bug", "name": "deleteModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /products/{productID}/testcase/modules": {"module": "testcase", "name": "modules", "resultGetter": "tree", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "post /products/{productID}/testcase/modules": {"module": "product", "name": "createTestcaseModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "put /testcase/modules/{moduleID}": {"module": "testcase", "name": "updateModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /products/{productID}/testcase/modules": {"resultObjectType": "module","module": "testcase", "name": "modules", "resultGetter": "tree", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /products/{productID}/testcase/modules": {"resultObjectType": "module","module": "product", "name": "createTestcaseModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "put /testcase/modules/{moduleID}": {"resultObjectType": null,"module": "testcase", "name": "updateModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "delete /testcase/modules/{moduleID}": {"module": "testcase", "name": "deleteModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "post /projects/{projectID}/tasks": {"module": "project", "name": "createTask", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /executions/{executionID}/task/modules": {"module": "task", "name": "modules", "resultGetter": "tree", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "post /executions/{executionID}/task/modules": {"module": "execution", "name": "createTaskModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "put /task/modules/{moduleID}": {"module": "task", "name": "updateModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /projects/{projectID}/tasks": {"resultObjectType": "task","module": "project", "name": "createTask", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /executions/{executionID}/task/modules": {"resultObjectType": "module","module": "task", "name": "modules", "resultGetter": "tree", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /executions/{executionID}/task/modules": {"resultObjectType": "module","module": "execution", "name": "createTaskModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "put /task/modules/{moduleID}": {"resultObjectType": null,"module": "task", "name": "updateModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "delete /task/modules/{moduleID}": {"module": "task", "name": "deleteModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "get /tasks/{taskID}": {"resultGetter": "task", "minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /products/{productID}/systems": {"resultGetter": "systems", "minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
-  "post /feedbacks/{feedbackID}/bugs": {"module": "feedback", "name": "createBug", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "post /feedbacks/{feedbackID}/tickets": {"module": "feedback", "name": "createTicket", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "post /feedbacks/{feedbackID}/todos": {"module": "feedback", "name": "createTodo", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "post /feedbacks/{feedbackID}/stories": {"module": "feedback", "name": "createStory", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "post /feedbacks/{feedbackID}/tasks": {"module": "feedback", "name": "createTask", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "post /tickets/{ticketID}/stories": {"module": "ticket", "name": "createStory", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "post /tickets/{ticketID}/bugs": {"module": "ticket", "name": "createBug", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /workflow/contract": {"resultGetter": "dataList", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /workflow/contract/1": {"module": "workflow", "name": "getContract", "type": "get", "resultType": "object", "resultGetter": "data", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /doc/my/spaces": {"module": "doc", "name": "mySpaces", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /doc/team/spaces": {"module": "doc", "name": "teamSpaces", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /doc/product/spaces": {"module": "doc", "name": "productSpaces", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /doc/project/spaces": {"module": "doc", "name": "projectSpaces", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /doc/my/spaces/{spaceID}/libs": {"module": "doc", "name": "myLibs", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /doc/team/spaces/{spaceID}/libs": {"module": "doc", "name": "teamLibs", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /doc/product/spaces/{productID}/libs": {"module": "doc", "name": "productLibs", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /doc/project/spaces/{projectID}/libs": {"module": "doc", "name": "projectLibs", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /feedbacks/{feedbackID}/bugs": {"resultObjectType": "bug","module": "feedback", "name": "createBug", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /feedbacks/{feedbackID}/tickets": {"resultObjectType": "ticket","module": "feedback", "name": "createTicket", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /feedbacks/{feedbackID}/todos": {"resultObjectType": null,"module": "feedback", "name": "createTodo", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /feedbacks/{feedbackID}/stories": {"resultObjectType": "story","module": "feedback", "name": "createStory", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /feedbacks/{feedbackID}/tasks": {"resultObjectType": "task","module": "feedback", "name": "createTask", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /tickets/{ticketID}/stories": {"resultObjectType": "story","module": "ticket", "name": "createStory", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /tickets/{ticketID}/bugs": {"resultObjectType": "bug","module": "ticket", "name": "createBug", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /workflow/contract": {"resultObjectType": "workflow_contract","resultGetter": "dataList", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /workflow/contract/1": {"resultObjectType": "workflow_contract","module": "workflow", "name": "getContract", "type": "get", "resultType": "object", "resultGetter": "data", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /doc/my/spaces": {"resultObjectType": "docspace","module": "doc", "name": "mySpaces", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /doc/team/spaces": {"resultObjectType": "docspace","module": "doc", "name": "teamSpaces", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /doc/product/spaces": {"resultObjectType": "docspace","module": "doc", "name": "productSpaces", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /doc/project/spaces": {"resultObjectType": "docspace","module": "doc", "name": "projectSpaces", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /doc/my/spaces/{spaceID}/libs": {"resultObjectType": "doclib","module": "doc", "name": "myLibs", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /doc/team/spaces/{spaceID}/libs": {"resultObjectType": "doclib","module": "doc", "name": "teamLibs", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /doc/product/spaces/{productID}/libs": {"resultObjectType": "doclib","module": "doc", "name": "productLibs", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /doc/project/spaces/{projectID}/libs": {"resultObjectType": "doclib","module": "doc", "name": "projectLibs", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "get /doc/my/spaces/{spaceID}/libs/{libID}/docs": {"module": "doc", "name": "myDocs", "resultGetter": "docs", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "get /doc/team/spaces/{spaceID}/libs/{libID}/docs": {"module": "doc", "name": "teamDocs", "resultGetter": "docs", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "get /doc/product/spaces/{productID}/libs/{libID}/docs": {"module": "doc", "name": "productDocs", "resultGetter": "docs", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "get /doc/project/spaces/{projectID}/libs/{libID}/docs": {"module": "doc", "name": "projectDocs", "resultGetter": "docs", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /doc/my/spaces/{spaceID}/libs/{libID}/modules": {"module": "doc", "name": "myModules", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /doc/team/spaces/{spaceID}/libs/{libID}/modules": {"module": "doc", "name": "teamModules", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /doc/product/spaces/{productID}/libs/{libID}/modules": {"module": "doc", "name": "productModules", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /doc/project/spaces/{projectID}/libs/{libID}/modules": {"module": "doc", "name": "projectModules", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "post /doc/my/spaces": {"module": "doc", "name": "createMySpace", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "post /doc/team/spaces": {"module": "doc", "name": "createTeamSpace", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "post /doc/my/spaces/{spaceID}/libs": {"module": "doc", "name": "createMyLib", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "post /doc/team/spaces/{spaceID}/libs": {"module": "doc", "name": "createTeamLib", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "post /doc/product/spaces/{productID}/libs": {"module": "doc", "name": "createProductLib", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "post /doc/project/spaces/{projectID}/libs": {"module": "doc", "name": "createProjectLib", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /doc/my/spaces/{spaceID}/libs/{libID}/modules": {"resultObjectType": "module","module": "doc", "name": "myModules", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /doc/team/spaces/{spaceID}/libs/{libID}/modules": {"resultObjectType": "module","module": "doc", "name": "teamModules", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /doc/product/spaces/{productID}/libs/{libID}/modules": {"resultObjectType": "module","module": "doc", "name": "productModules", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /doc/project/spaces/{projectID}/libs/{libID}/modules": {"resultObjectType": "module","module": "doc", "name": "projectModules", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /doc/my/spaces": {"resultObjectType": "docspace","module": "doc", "name": "createMySpace", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /doc/team/spaces": {"resultObjectType": "docspace","module": "doc", "name": "createTeamSpace", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /doc/my/spaces/{spaceID}/libs": {"resultObjectType": "doclib","module": "doc", "name": "createMyLib", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /doc/team/spaces/{spaceID}/libs": {"resultObjectType": "doclib","module": "doc", "name": "createTeamLib", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /doc/product/spaces/{productID}/libs": {"resultObjectType": "doclib","module": "doc", "name": "createProductLib", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /doc/project/spaces/{projectID}/libs": {"resultObjectType": "doclib","module": "doc", "name": "createProjectLib", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "post /doc/my/spaces/{spaceID}/libs/{libID}/docs": {"module": "doc", "name": "createMyDoc", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "post /doc/team/spaces/{spaceID}/libs/{libID}/docs": {"module": "doc", "name": "createTeamDoc", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "post /doc/product/spaces/{productID}/libs/{libID}/docs": {"module": "doc", "name": "createProductDoc", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "post /doc/project/spaces/{projectID}/libs/{libID}/docs": {"module": "doc", "name": "createProjectDoc", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "post /doc/my/spaces/{spaceID}/libs/{libID}/modules": {"module": "doc", "name": "createMyModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "post /doc/team/spaces/{spaceID}/libs/{libID}/modules": {"module": "doc", "name": "createTeamModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "post /doc/product/spaces/{productID}/libs/{libID}/modules": {"module": "doc", "name": "createProductModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "post /doc/project/spaces/{projectID}/libs/{libID}/modules": {"module": "doc", "name": "createProjectModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /doc/spaces/{spaceID}": {"module": "doc", "name": "getSpace", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "get /doc/libs/{libID}": {"module": "doc", "name": "getLib", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "put /doc/spaces/{spaceID}": {"module": "doc", "name": "updateSpace", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "put /doc/libs/{libID}": {"module": "doc", "name": "updateLib", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "put /doc/modules/{moduleID}": {"module": "doc", "name": "updateModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /doc/my/spaces/{spaceID}/libs/{libID}/modules": {"resultObjectType": "module","module": "doc", "name": "createMyModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /doc/team/spaces/{spaceID}/libs/{libID}/modules": {"resultObjectType": "module","module": "doc", "name": "createTeamModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /doc/product/spaces/{productID}/libs/{libID}/modules": {"resultObjectType": "module","module": "doc", "name": "createProductModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /doc/project/spaces/{projectID}/libs/{libID}/modules": {"resultObjectType": "module","module": "doc", "name": "createProjectModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /doc/spaces/{spaceID}": {"resultObjectType": "docspace","module": "doc", "name": "getSpace", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "get /doc/libs/{libID}": {"resultObjectType": "doclib","module": "doc", "name": "getLib", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "put /doc/spaces/{spaceID}": {"resultObjectType": null,"module": "doc", "name": "updateSpace", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "put /doc/libs/{libID}": {"resultObjectType": null,"module": "doc", "name": "updateLib", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "put /doc/modules/{moduleID}": {"resultObjectType": null,"module": "doc", "name": "updateModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "delete /doc/spaces/{spaceID}": {"module": "doc", "name": "deleteSpace", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "delete /doc/libs/{libID}": {"module": "doc", "name": "deleteLib", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "delete /doc/modules/{moduleID}": {"module": "doc", "name": "deleteModule", "minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "post /users": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /users": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
-  "put /users/{userID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
+  "put /users/{userID}": {"resultObjectType": null,"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /users/{userID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "delete /users/{userID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "post /programs": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /programs": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
-  "put /programs/{programID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
+  "put /programs/{programID}": {"resultObjectType": null,"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /programs/{programID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "delete /programs/{programID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "post /products": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /products": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
-  "put /products/{productID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
+  "put /products/{productID}": {"resultObjectType": null,"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /products/{productID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "delete /products/{productID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "post /projects": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /projects": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
-  "put /projects/{projectID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
+  "put /projects/{projectID}": {"resultObjectType": null,"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "delete /projects/{projectID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "post /executions": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /executions": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
-  "put /executions/{executionID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
+  "put /executions/{executionID}": {"resultObjectType": null,"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /executions/{executionID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "delete /executions/{executionID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "post /productplans": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
-  "put /productplans/{planID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
+  "put /productplans/{planID}": {"resultObjectType": null,"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /productplans/{planID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "delete /productplans/{planID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /products/{productID}/productplans": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
@@ -133,24 +269,24 @@
   "put /stories/{storyID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /stories/{storyID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "delete /stories/{storyID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
-  "put /stories/{storyID}/change": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
+  "put /stories/{storyID}/change": {"resultObjectType": "story","minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /products/{productID}/stories": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /executions/{executionID}/stories": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
-  "put /stories/{storyID}/close": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
+  "put /stories/{storyID}/close": {"resultObjectType": "story","minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "put /stories/{storyID}/activate": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "post /epics": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "put /epics/{storyID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "delete /epics/{storyID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
-  "put /epics/{storyID}/change": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
+  "put /epics/{storyID}/change": {"resultObjectType": "epic","minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /products/{productID}/epics": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
-  "put /epics/{storyID}/close": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
+  "put /epics/{storyID}/close": {"resultObjectType": "epic","minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "put /epics/{storyID}/activate": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "post /requirements": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "put /requirements/{storyID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "delete /requirements/{storyID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
-  "put /requirements/{storyID}/change": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
+  "put /requirements/{storyID}/change": {"resultObjectType": "requirement","minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /products/{productID}/requirements": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
-  "put /requirements/{storyID}/close": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
+  "put /requirements/{storyID}/close": {"resultObjectType": "requirement","minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "put /requirements/{storyID}/activate": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "post /bugs": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /projects/{projectID}/bugs": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
@@ -159,10 +295,10 @@
   "delete /bugs/{bugID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /products/{productID}/bugs": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /executions/{executionID}/bugs": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
-  "put /bugs/{bugID}/confirm": {"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "put /bugs/{bugID}/resolve": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
-  "put /bugs/{bugID}/close": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
-  "put /bugs/{bugID}/activate": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
+  "put /bugs/{bugID}/confirm": {"resultObjectType": "bug","minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "put /bugs/{bugID}/resolve": {"resultObjectType": "bug","minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
+  "put /bugs/{bugID}/close": {"resultObjectType": "bug","minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
+  "put /bugs/{bugID}/activate": {"resultObjectType": "bug","minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "post /testcases": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "put /testcases/{caseID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /testcases/{caseID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
@@ -183,11 +319,11 @@
   "get /issues/{issueID}": {"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "post /risks": {"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "get /risks": {"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "put /risks/{riskID}": {"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "put /risks/{riskID}": {"resultObjectType": null,"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "get /risks/{riskID}": {"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "post /meetings": {"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "get /meetings": {"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "put /meetings/{meetingID}": {"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "put /meetings/{meetingID}": {"resultObjectType": null,"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "get /meetings/{meetingID}": {"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "delete /meetings/{meetingID}": {"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "put /meetings/{meetingID}/minutes": {"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
@@ -201,39 +337,693 @@
   "put /feedbacks/{feedbackID}/close": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "put /feedbacks/{feedbackID}/activate": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "post /tickets": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
-  "put /tickets/{ticketID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
+  "put /tickets/{ticketID}": {"resultObjectType": null,"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /tickets/{ticketID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "delete /tickets/{ticketID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /products/{productID}/tickets": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "put /tickets/{ticketID}/close": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "put /tickets/{ticketID}/activate": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
-  "post /systems": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
-  "put /systems/{systemID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
+  "post /systems": {"resultObjectType": null,"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
+  "put /systems/{systemID}": {"resultObjectType": null,"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "post /builds": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
-  "put /builds/{buildID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
+  "put /builds/{buildID}": {"resultObjectType": null,"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "delete /builds/{buildID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /projects/{projectID}/builds": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /executions/{executionID}/builds": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "post /testtasks": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
-  "put /testtasks/{testtaskID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
+  "put /testtasks/{testtaskID}": {"resultObjectType": null,"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "delete /testtasks/{testtaskID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /products/{productID}/testtasks": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /projects/{projectID}/testtasks": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /executions/{executionID}/testtasks": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "post /releases": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
-  "put /releases/{releaseID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
+  "put /releases/{releaseID}": {"resultObjectType": null,"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "delete /releases/{releaseID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
   "get /products/{productID}/releases": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
-  "post /files": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
+  "post /files": {
+    "minVersion": ["22.0","biz13.0","max8.0","ipd5.0"],
+    "params": [
+      {"name":"uid","type":"string","required":false,"description":"本次对象保存的唯一上传批次，以同一 Token 和 uid 保存对象时绑定图片。需 23.0 / biz14.0 / max9.0 / ipd6.0 或更新版本并支持客户端 uid。"}
+    ]
+  },
   "put /files/{fileID}": {"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "delete /files/{fileID}": {"minVersion": ["22.0","biz13.0","max8.0","ipd5.0"]},
-  "post /workflow/contract": {"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "put /workflow/contract/{contractID}": {"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /workflow/contract": {"resultObjectType": "workflow_contract","minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "put /workflow/contract/{contractID}": {"resultObjectType": "workflow_contract","minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "delete /workflow/contract/{contractID}": {"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "put /doc/docs/{docID}": {"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "get /doc/docs/{docID}": {"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "delete /doc/docs/{docID}": {"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
   "post /todos": {"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "put /todos/{todoID}": {"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
-  "delete /todos/{todoID}": {"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]}
+  "put /todos/{todoID}": {"resultObjectType": null,"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "delete /todos/{todoID}": {"minVersion": ["22.5","biz13.5","max8.5","ipd5.5"]},
+  "post /projects/{projectID}/risks": {"resultObjectType": "risk","module":"project","name":"createRisk","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "post /workflows": {"name":"createFlow","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /workflows": {"name":"flows","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /workflows/{flowID}": {"name":"getFlow","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /workflows/{flowID}": {"name":"updateFlow","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "delete /workflows/{flowID}": {"resultObjectType": "workflow","name":"deleteFlow","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "post /workflows/{flowID}/copy": {"name":"copyFlow","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "post /workflows/{module}/fields": {"resultObjectType": "workflowfield","name":"createField","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /workflows/{module}/fields": {"resultObjectType": "workflowfield","name":"fields","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /workflowfields/{fieldID}": {"resultObjectType": "workflowfield","name":"getField","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /workflowfields/{fieldID}": {"resultObjectType": "workflowfield","name":"updateField","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "delete /workflowfields/{fieldID}": {"resultObjectType": "workflowfield","name":"deleteField","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "post /workflows/{module}/actions": {"resultObjectType": "workflowaction","name":"createAction","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /workflows/{module}/actions": {"resultObjectType": "workflowaction","name":"actions","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /workflowactions/{actionID}": {"resultObjectType": "workflowaction","name":"getAction","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /workflowactions/{actionID}": {"resultObjectType": "workflowaction","name":"updateAction","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "delete /workflowactions/{actionID}": {"resultObjectType": "workflowaction","name":"deleteAction","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /workflowactions/{actionID}/setVerification": {"resultObjectType": "workflowaction","name":"setActionVerification","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /workflowactions/{actionID}/setNotice": {"resultObjectType": "workflowaction","name":"setActionNotice","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /workflowactions/{actionID}/setJS": {"resultObjectType": "workflowaction","name":"setActionJS","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /workflowactions/{actionID}/setCSS": {"resultObjectType": "workflowaction","name":"setActionCSS","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "post /workflows/{module}/labels": {"resultObjectType": "workflowlabel","name":"createLabel","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /workflows/{module}/labels": {"resultObjectType": "workflowlabel","name":"labels","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /workflowlabels/{labelID}": {"resultObjectType": "workflowlabel","name":"getLabel","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /workflowlabels/{labelID}": {"resultObjectType": "workflowlabel","name":"updateLabel","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "delete /workflowlabels/{labelID}": {"resultObjectType": "workflowlabel","name":"deleteLabel","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "post /workflows/{module}/tables": {"name":"createTable","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /workflows/{module}/tables": {"name":"tables","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /workflowtables/{tableID}": {"name":"getTable","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /workflowtables/{tableID}": {"name":"updateTable","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "delete /workflowtables/{tableID}": {"resultObjectType": "workflow","name":"deleteTable","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "post /workflowdatasources": {"resultObjectType": "workflowdatasource","name":"createDatasource","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /workflowdatasources": {"resultObjectType": "workflowdatasource","name":"datasources","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /workflowdatasources/{datasourceID}": {"resultObjectType": "workflowdatasource","name":"getDatasource","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /workflowdatasources/{datasourceID}": {"resultObjectType": "workflowdatasource","name":"updateDatasource","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "delete /workflowdatasources/{datasourceID}": {"resultObjectType": "workflowdatasource","name":"deleteDatasource","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "post /workflowrules": {"resultObjectType": "workflowrule","name":"createRule","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /workflowrules": {"resultObjectType": "workflowrule","name":"rules","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /workflowrules/{ruleID}": {"resultObjectType": "workflowrule","name":"getRule","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /workflowrules/{ruleID}": {"resultObjectType": "workflowrule","name":"updateRule","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "delete /workflowrules/{ruleID}": {"resultObjectType": "workflowrule","name":"deleteRule","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /workflows/{flowID}/setJS": {"resultObjectType": "workflow","name":"setFlowJS","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /workflows/{flowID}/setCSS": {"resultObjectType": "workflow","name":"setFlowCSS","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /workflows/{flowID}/setFulltextSearch": {"resultObjectType": "workflow","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /workflows/{module}/setApproval": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /workflows/{module}/setValue": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /workflows/{module}/setExport": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /workflows/{module}/setSearch": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /workflows/{flowID}/release": {"resultObjectType": "workflow","name":"releaseFlow","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /workflows/{flowID}/deactivate": {"resultObjectType": "workflow","name":"deactivateFlow","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /workflows/{flowID}/activate": {"resultObjectType": "workflow","name":"activateFlow","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /todos/{todoID}": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /my/activity/tasks": {"resultObjectType": "task","name":"activityTasks","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /my/activity/bugs": {"resultObjectType": "bug","name":"activityBugs","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /my/activity/stories": {"resultObjectType": "story","name":"activityStories","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /my/activity/epics": {"resultObjectType": "epic","name":"activityEpics","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /my/activity/requirements": {"resultObjectType": "requirement","name":"activityRequirements","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /my/activity/testtasks": {"resultObjectType": "testtask","name":"activityTestTasks","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /my/activity/testcases": {"resultObjectType": "testcase","name":"activityTestCases","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /my/activity/docs": {"resultObjectType": "doc","name":"activityDocs","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /my/activity/issues": {"resultObjectType": "issue","name":"activityIssues","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /my/activity/risks": {"resultObjectType": "risk","name":"activityRisks","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /my/activity/reviewissues": {"resultObjectType": "reviewissue","name":"activityReviewIssues","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /my/activity/feedbacks": {"resultObjectType": "feedback","name":"activityFeedbacks","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /my/activity/audits": {"resultObjectType": "audit","name":"activityAudits","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /my/reviewissues": {
+    "resultObjectType": "reviewissue",
+    "name": "reviewIssues",
+    "minVersion": ["22.7","biz13.7","max8.7","ipd5.7"],
+    "params": [
+      {"name":"param","required":false,"type":"string","description":"搜索参数；browseType=bysearch 或 bySearch 时必填。"},
+      {"name":"browseType","required":false,"type":"string","description":"待处理筛选类型，默认 assignedTo，取值取自 zt_reviewissue 的字段名","defaultValue":"assignedTo","options":[{"value":"assignedTo","label":"指派给我"},{"value":"createdBy","label":"由我创建"},{"value":"resolutionBy","label":"由我解决"},{"value":"assignedBy","label":"由我指派"},{"value":"bysearch","label":"按查询搜索，需同时传 param"}]},
+      {"name":"orderBy","required":false,"type":"string","description":"排序字段。"},
+      {"name":"recPerPage","required":false,"type":"number","description":"每页数量，不超过1000"},
+      {"name":"pageID","required":false,"type":"number","description":"页码，从第1页开始"},
+      {"name":"filters","required":false,"type":"array","description":"搜索条件数组，每项包含 field/operator/value/join/group；field 必须是该接口支持的搜索字段，operator 使用该接口搜索配置支持的操作符。支持搜索字段：assignedDate,assignedTo,createdBy,createdDate,id,opinion,resolution,review,status,title,type","style":"deepObject","explode":true},
+      {"name":"groupJoin","required":false,"type":"string","description":"条件组之间的连接方式","options":[{"value":"and","label":"and"},{"value":"or","label":"or"}]}
+    ]
+  },
+  "get /my/audits": {"resultObjectType": "audit","name":"audits","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /projects/{projectID}/processes": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "post /projects/{projectID}/processes": {"name":"setProject","minVersion":["22.7","biz13.7","max8.7","ipd5.7"],"type":"action","resultType":"text"},
+  "get /executions/{executionID}/processes": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "post /executions/{executionID}/processes": {"name":"setExecution","minVersion":["22.7","biz13.7","max8.7","ipd5.7"],"type":"action","resultType":"text"},
+  "post /auditplans": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /auditplans/{auditplanID}": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /auditplans/{auditplanID}": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "delete /auditplans/{auditplanID}": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "post /auditplans/{auditplanID}/check": {"name":"check","minVersion":["22.7","biz13.7","max8.7","ipd5.7"],"type":"action","resultType":"text"},
+  "post /projects/{projectID}/auditplans/batch": {"resultObjectType": "auditplan","name":"batchCreate","minVersion":["22.7","biz13.7","max8.7","ipd5.7"],"type":"action","resultType":"text"},
+  "get /projects/{projectID}/auditplans": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /executions/{executionID}/auditplans": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "post /projects/{projectID}/ncs": {"name":"createProject","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /projects/{projectID}/ncs": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "post /executions/{executionID}/ncs": {"name":"createExecution","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /executions/{executionID}/ncs": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /ncs/{ncID}": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /ncs/{ncID}": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "delete /ncs/{ncID}": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /my/auditplans": {"resultObjectType": "auditplan","name":"auditPlans","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /my/ncs": {"resultObjectType": "nc","name":"ncs","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "post /projects/{projectID}/opportunities": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /projects/{projectID}/opportunities": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "post /projects/{projectID}/opportunities/batch": {"resultObjectType": "opportunity","name":"batchCreate","minVersion":["22.7","biz13.7","max8.7","ipd5.7"],"type":"action","resultType":"text"},
+  "get /executions/{executionID}/opportunities": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /opportunities/{opportunityID}": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /opportunities/{opportunityID}": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "delete /opportunities/{opportunityID}": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "post /projects/{projectID}/deliverables": {"resultObjectType": null,"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /projects/{projectID}/deliverables": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /projects/{projectID}/deliverable-options": {"resultObjectType": null,"name":"options","minVersion":["22.7","biz13.7","max8.7","ipd5.7"],"type":"get","resultType":"object","resultGetter":"deliverables","description":"获取当前项目流程下可以提交的交付物定义。返回结果中 deliverables 的属性名为交付物定义 ID，值为交付物名称，可用于创建项目交付物。"},
+  "get /deliverables/{deliverableID}": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "delete /deliverables/{deliverableID}": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "post /projects/{projectID}/baselines": {"resultObjectType": null,"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /projects/{projectID}/baselines": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /baselines/{baselineID}": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /baselines/{baselineID}": {"resultObjectType": null,"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "delete /baselines/{baselineID}": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "post /projects/{projectID}/changes": {"resultObjectType": null,"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /projects/{projectID}/changes": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /changes/{changeID}": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /changes/{changeID}": {"resultObjectType": null,"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "delete /changes/{changeID}": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /relations/{objectType}/{objectID}/candidates/{relatedObjectType}": {"resultObjectType": {"param":"relatedObjectType","map":{"projectdeliverable":"deliverable"}},"name":"candidates","minVersion":["22.7","biz13.7","max8.7","ipd5.7"],"type":"list","resultType":"list","resultGetter":"objects"},
+  "post /relations/{objectType}/{objectID}/{relatedObjectType}": {"name":"link","minVersion":["22.7","biz13.7","max8.7","ipd5.7"],"type":"action","resultType":"text"},
+  "get /relations/{objectType}/{objectID}": {"resultObjectType": null,"name":"list","minVersion":["22.7","biz13.7","max8.7","ipd5.7"],"type":"list","resultType":"list","resultGetter":"relations"},
+  "delete /relations/{relationID}": {"name":"unlink","minVersion":["22.7","biz13.7","max8.7","ipd5.7"],"description":"根据关系记录 ID 删除自定义关联关系。relationID 从查询关联对象接口返回的 relations[].relationID 字段获取，只有 relationType 为 custom 的自定义关系可以删除。"},
+  "get /workflowgroups": {"name":"list","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /workflowgroups/product": {"name":"productOptions","minVersion":["22.7","biz13.7","max8.7","ipd5.7"],"type":"list","resultGetter":"groups","display":"获取创建产品可选的流程","description":"返回已启用且非专属的产品流程，每项包含 id 和 name。将选中项的整数 id 传给 product/create 的 workflowGroup。"},
+  "get /resourcecalendars": {"resultObjectType": null,"name":"get","minVersion":["22.7","biz13.7","max8.7","ipd5.7"],"type":"get","resultType":"object","resultGetter":"resourceCalendars"},
+  "post /projects/{projectID}/stories/link": {"module":"project","name":"linkStories","minVersion":["22.7","biz13.7","max8.7","ipd5.7"],"type":"action","resultType":"text"},
+  "post /executions/{executionID}/stories/link": {"module":"execution","name":"linkStories","minVersion":["22.7","biz13.7","max8.7","ipd5.7"],"type":"action","resultType":"text"},
+  "post /weeklies": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /weeklies": {"name":"list","minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /weeklies/{reportID}": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "put /weeklies/{reportID}": {"resultObjectType": null,"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "delete /weeklies/{reportID}": {"minVersion":["22.7","biz13.7","max8.7","ipd5.7"]},
+  "get /db/tables": {"resultObjectType": null,"name":"tables","minVersion":["22.7","biz13.7","max8.7","ipd5.7"],"type":"list","resultType":"list","resultGetter":"tables"},
+  "get /db/tables/{tableName}": {
+    "resultObjectType": null,
+    "name": "table",
+    "minVersion": [
+      "22.7",
+      "biz13.7",
+      "max8.7",
+      "ipd5.7"
+    ],
+    "type": "get",
+    "resultType": "object",
+    "description": "meta 返回表信息、主键和列定义；sql 返回包含表信息、dialect 和建表 SQL 的对象。",
+    "params": [
+      {
+        "name": "type",
+        "type": "string",
+        "description": "表结构返回格式",
+        "defaultValue": "meta",
+        "options": [
+          {
+            "value": "meta",
+            "label": "元数据"
+          },
+          {
+            "value": "sql",
+            "label": "建表 SQL"
+          }
+        ]
+      }
+    ],
+    "pathParams": {
+      "table": "数据库表名，例如 zt_config"
+    },
+    "path": "/db/tables/{table}"
+  },
+  "post /db/query": {"resultObjectType": null,"name":"query","minVersion":["22.7","biz13.7","max8.7","ipd5.7"],"type":"list","resultType":"list","description":"返回查询结果行及分页；使用 raw: true 可获取原始响应中的 SQL、列信息和执行耗时。","pagerGetter":{"pageID":"page","recPerPage":"limit","recTotal":"total"},"resultGetter":"rows"},
+  "get /ai/knowledgelibs": {
+    "module": "knowledgelib",
+    "name": "list",
+    "minVersion": [
+      "22.7",
+      "biz13.7",
+      "max8.7",
+      "ipd5.7"
+    ],
+    "type": "list",
+    "resultType": "list",
+    "params": [
+      {
+        "name": "type",
+        "type": "string",
+        "description": "库类型，省略或空字符串时合并两类可见库",
+        "options": [
+          {
+            "value": "my",
+            "label": "我的知识库"
+          },
+          {
+            "value": "team",
+            "label": "组织知识库"
+          }
+        ]
+      },
+      {
+        "name": "keyword",
+        "type": "string",
+        "description": "知识库名称或描述关键词，首尾空白会被移除"
+      },
+      {
+        "name": "pageID",
+        "type": "number",
+        "defaultValue": 1,
+        "description": "页码，从 1 开始的正整数"
+      },
+      {
+        "name": "recPerPage",
+        "type": "number",
+        "defaultValue": 20,
+        "description": "每页条数，范围 1～100"
+      }
+    ],
+    "pagerGetter": "pager",
+    "resultGetter": "data"
+  },
+  "get /ai/knowledgelibs/{libID}/knowledges": {
+    "module": "knowledge",
+    "name": "list",
+    "minVersion": [
+      "22.7",
+      "biz13.7",
+      "max8.7",
+      "ipd5.7"
+    ],
+    "type": "list",
+    "resultType": "list",
+    "description": "返回当前用户可见的知识条目，按本地 ID 降序排列；不支持标题关键词查询。",
+    "params": [
+      {
+        "name": "type",
+        "type": "string",
+        "description": "知识类型，省略或空字符串表示不限；text/file 不可与非空 objectType 同时使用。",
+        "options": [
+          {
+            "value": "object",
+            "label": "对象知识"
+          },
+          {
+            "value": "text",
+            "label": "文本知识"
+          },
+          {
+            "value": "file",
+            "label": "文件知识"
+          }
+        ]
+      },
+      {
+        "name": "objectType",
+        "type": "string",
+        "description": "来源对象类型；单独指定时按 type=object 筛选，每次只接受一个编码。",
+        "options": [
+          {
+            "value": "story",
+            "label": "需求"
+          },
+          {
+            "value": "task",
+            "label": "任务"
+          },
+          {
+            "value": "case",
+            "label": "测试用例"
+          },
+          {
+            "value": "bug",
+            "label": "Bug"
+          },
+          {
+            "value": "plan",
+            "label": "产品计划"
+          },
+          {
+            "value": "release",
+            "label": "发布"
+          },
+          {
+            "value": "feedback",
+            "label": "反馈"
+          },
+          {
+            "value": "ticket",
+            "label": "工单"
+          },
+          {
+            "value": "doc",
+            "label": "文档（含接口文档）"
+          },
+          {
+            "value": "issue",
+            "label": "问题"
+          },
+          {
+            "value": "risk",
+            "label": "风险"
+          },
+          {
+            "value": "opportunity",
+            "label": "机会"
+          },
+          {
+            "value": "practice",
+            "label": "最佳实践"
+          },
+          {
+            "value": "component",
+            "label": "组件"
+          }
+        ]
+      },
+      {
+        "name": "pageID",
+        "type": "number",
+        "defaultValue": 1,
+        "description": "页码，从 1 开始的正整数"
+      },
+      {
+        "name": "recPerPage",
+        "type": "number",
+        "defaultValue": 20,
+        "description": "每页条数，范围 1～100"
+      }
+    ],
+    "pathParams": {
+      "libID": "本地知识库 ID，正整数"
+    },
+    "pagerGetter": "pager",
+    "resultGetter": "data"
+  },
+  "post /ai/knowledges/embeddingssearch": {
+    "resultObjectType": null,
+    "module": "knowledge",
+    "name": "embeddingsSearch",
+    "minVersion": [
+      "22.7",
+      "biz13.7",
+      "max8.7",
+      "ipd5.7"
+    ],
+    "type": "list",
+    "resultType": "list",
+    "description": "仅检索已有索引，需 ai.searchknowledgelib 权限。按匹配度降序返回片段，不分页；用 knowledgeID 获取完整正文，chunkID 仅标识片段。",
+    "resultGetter": "data",
+    "requestBody": {
+      "required": true,
+      "mediaType": "application/json",
+      "schema": {
+        "type": "object",
+        "required": [
+          "keyword",
+          "libIDs"
+        ],
+        "example": {
+          "keyword": "如何处理接口请求超时",
+          "libIDs": [
+            12,
+            18
+          ],
+          "minSimilarity": 0.7,
+          "limit": 5
+        },
+        "properties": {
+          "keyword": {
+            "type": "string",
+            "minLength": 1,
+            "description": "搜索问题或关键词，去除首尾空白后不能为空"
+          },
+          "libIDs": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "本地知识库 ID 的非空正整数数组，例如 [12,18]；不接受字符串元素，重复 ID 自动去重"
+          },
+          "type": {
+            "type": "string",
+            "description": "知识类型，省略或空字符串表示不限；text/file 不可与非空 objectType 同时使用。",
+            "options": [
+              {
+                "value": "object",
+                "label": "对象知识"
+              },
+              {
+                "value": "text",
+                "label": "文本知识"
+              },
+              {
+                "value": "file",
+                "label": "文件知识"
+              }
+            ]
+          },
+          "objectType": {
+            "type": "string",
+            "description": "来源对象类型；单独指定时按 type=object 筛选，每次只接受一个编码。",
+            "options": [
+              {
+                "value": "story",
+                "label": "需求"
+              },
+              {
+                "value": "task",
+                "label": "任务"
+              },
+              {
+                "value": "case",
+                "label": "测试用例"
+              },
+              {
+                "value": "bug",
+                "label": "Bug"
+              },
+              {
+                "value": "plan",
+                "label": "产品计划"
+              },
+              {
+                "value": "release",
+                "label": "发布"
+              },
+              {
+                "value": "feedback",
+                "label": "反馈"
+              },
+              {
+                "value": "ticket",
+                "label": "工单"
+              },
+              {
+                "value": "doc",
+                "label": "文档（含接口文档）"
+              },
+              {
+                "value": "issue",
+                "label": "问题"
+              },
+              {
+                "value": "risk",
+                "label": "风险"
+              },
+              {
+                "value": "opportunity",
+                "label": "机会"
+              },
+              {
+                "value": "practice",
+                "label": "最佳实践"
+              },
+              {
+                "value": "component",
+                "label": "组件"
+              }
+            ]
+          },
+          "minSimilarity": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "defaultValue": 0.5,
+            "description": "最小匹配度，范围 [0,1]"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "defaultValue": 5,
+            "description": "整次多库搜索最多返回的片段数，范围 1～100"
+          }
+        }
+      }
+    }
+  },
+  "get /ai/knowledges/{knowledgeID}": {"module":"knowledge","minVersion":["22.7","biz13.7","max8.7","ipd5.7"],"type":"get","resultType":"object","description":"返回已保存的完整正文及来源信息，不触发文件提取、知识同步或索引更新。按 contentType 解释正文，尚未保存正文时 content 可为空。","pathParams":{"knowledgeID":"本地知识条目 ID，正整数；不可使用 chunkID 或来源对象 objectID"},"resultGetter":"data"},
+  "post /ai/knowledges/search": {
+    "module": "knowledge",
+    "name": "search",
+    "minVersion": [
+      "22.7",
+      "biz13.7",
+      "max8.7",
+      "ipd5.7"
+    ],
+    "type": "list",
+    "resultType": "list",
+    "description": "需 ai.searchknowledgelib 权限，按字面文本匹配 title 或已保存的 content，不依赖向量索引。标题与正文分别匹配，单个关键词不能跨字段拼接。返回完整正文及 contentType，正文为空或 null 时返回空字符串；每条知识只返回一次，按知识 ID 降序分页。",
+    "pagerGetter": "pager",
+    "resultGetter": "data",
+    "requestBody": {
+      "required": true,
+      "mediaType": "application/json",
+      "schema": {
+        "type": "object",
+        "required": [
+          "keywords",
+          "libIDs"
+        ],
+        "example": {
+          "keywords": [
+            "登录",
+            "超时"
+          ],
+          "libIDs": [
+            12,
+            18
+          ],
+          "matchMode": "any",
+          "pageID": 1,
+          "recPerPage": 20
+        },
+        "properties": {
+          "keywords": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "非空关键词数组，每项去除首尾空白后为 1～200 个 Unicode 字符，去重后最多 20 项；%、_ 和反斜杠按普通字符匹配"
+          },
+          "libIDs": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "本地知识库 ID 的非空正整数数组，例如 [12,18]；不接受字符串元素，重复 ID 自动去重"
+          },
+          "matchMode": {
+            "type": "string",
+            "defaultValue": "any",
+            "description": "any 表示任一关键词出现在标题或正文中；all 表示同一条知识的每个关键词均出现在标题或正文之一，可分别命中两个字段。仅省略时使用 any，空字符串和 null 无效",
+            "options": [
+              {
+                "value": "any",
+                "label": "任一关键词匹配标题或正文"
+              },
+              {
+                "value": "all",
+                "label": "全部关键词匹配同一条知识"
+              }
+            ]
+          },
+          "type": {
+            "type": "string",
+            "description": "知识类型，省略或空字符串表示不限；text/file 不可与非空 objectType 同时使用。",
+            "options": [
+              {
+                "value": "object",
+                "label": "对象知识"
+              },
+              {
+                "value": "text",
+                "label": "文本知识"
+              },
+              {
+                "value": "file",
+                "label": "文件知识"
+              }
+            ]
+          },
+          "objectType": {
+            "type": "string",
+            "description": "来源对象类型；单独指定时按 type=object 筛选，每次只接受一个编码。",
+            "options": [
+              {
+                "value": "story",
+                "label": "需求"
+              },
+              {
+                "value": "task",
+                "label": "任务"
+              },
+              {
+                "value": "case",
+                "label": "测试用例"
+              },
+              {
+                "value": "bug",
+                "label": "Bug"
+              },
+              {
+                "value": "plan",
+                "label": "产品计划"
+              },
+              {
+                "value": "release",
+                "label": "发布"
+              },
+              {
+                "value": "feedback",
+                "label": "反馈"
+              },
+              {
+                "value": "ticket",
+                "label": "工单"
+              },
+              {
+                "value": "doc",
+                "label": "文档（含接口文档）"
+              },
+              {
+                "value": "issue",
+                "label": "问题"
+              },
+              {
+                "value": "risk",
+                "label": "风险"
+              },
+              {
+                "value": "opportunity",
+                "label": "机会"
+              },
+              {
+                "value": "practice",
+                "label": "最佳实践"
+              },
+              {
+                "value": "component",
+                "label": "组件"
+              }
+            ]
+          },
+          "pageID": {
+            "type": "integer",
+            "minimum": 1,
+            "defaultValue": 1,
+            "description": "页码，从 1 开始的正整数"
+          },
+          "recPerPage": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "defaultValue": 20,
+            "description": "每页条数，范围 1～100"
+          }
+        }
+      }
+    }
+  }
 }

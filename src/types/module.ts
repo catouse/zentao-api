@@ -1,5 +1,5 @@
 import type { ZentaoClient } from '../client/index.js';
-import type { ClientRequestBodyType, HttpMethod } from './client.js';
+import type { ActionAssistant, ClientRequestBodyType, HttpMethod } from './client.js';
 import type { RequestOptions, RequestProcessOptions } from './options.js';
 import type { Pager } from './response.js';
 
@@ -29,6 +29,8 @@ export interface ModuleActionParam {
   defaultValue?: unknown;
   /** 参数值类型，用于基础类型转换。 */
   type?: 'string' | 'number' | 'boolean' | 'array' | 'object';
+  /** 文本内容格式。 */
+  textType?: 'text' | 'html' | 'markdown';
   /** OpenAPI schema format，例如 `binary` 或 `int32`。 */
   format?: string;
   /** OpenAPI 查询参数序列化样式，例如 `deepObject`。 */
@@ -41,6 +43,19 @@ export interface ModuleActionParam {
 
 /** 模块动作结果形态。 */
 export type ModuleActionResultType = 'text' | 'object' | 'list';
+/**
+ * 返回业务对象的 SDK 资源类型，或从调用参数读取类型的可序列化规则。
+ * `null` 表示没有统一对象类型；类型名称不要求是已注册的模块名。
+ */
+export type ModuleActionResultObjectType =
+  | string
+  | {
+      /** 从 `beforeRequest` 执行后的 `params[param]` 读取非空字符串。 */
+      readonly param: string;
+      /** 参数值到 SDK 类型名的映射；未命中时保留原值。 */
+      readonly map?: Readonly<Record<string, string>>;
+    }
+  | null;
 /** 列表分页信息别名。 */
 export type ListPagerInfo = Pager;
 
@@ -115,7 +130,8 @@ export type ModuleActionBeforeRequestCallback = (
 
 /**
  * 自定义动作的请求发送逻辑，在版本检查、参数解析和请求体准备完成后调用。
- * 返回原始响应数据，后续仍按动作定义提取结果、分页并应用请求选项；抛出的错误原样传递。
+ * 返回原始响应数据，后续按动作定义提取结果、分页并应用请求选项。
+ * 默认原样传递回调抛出的异常。需要附加附件批次或警告时，SDK 为当前请求创建异常，并通过 `cause` 保留原异常。
  */
 export type ModuleActionRequestCallback = (info: {
   /** 解析后的路径、查询参数、请求体数据及动作定义。 */
@@ -128,6 +144,8 @@ export type ModuleActionRequestCallback = (info: {
   timeout?: number;
   /** 本次请求的 TLS 选项，未指定时回落到全局选项。 */
   insecure?: boolean;
+  /** 操作辅助工具标记，未指定时回落到全局选项；需传给客户端及回调内部的后续请求。 */
+  actionAssistant?: ActionAssistant;
   /** 本次调用选定的客户端。 */
   client: ZentaoClient;
   /** 调用方传入的原始请求选项。 */
@@ -167,6 +185,12 @@ export interface ModuleAction {
    */
   resultType?: ModuleActionResultType;
   /**
+   * 返回的业务对象类型。省略时，`object` / `list` 在注册时补齐为所属模块名，其他形态补齐为 `null`。
+   * 显式 `null` 禁用默认推导，适用于状态响应、混合列表或没有业务对象的结果。
+   * 返回实体或 `{id}` 的动作可声明类型，包括 `resultType: 'text'` 的动作。
+   */
+  resultObjectType?: ModuleActionResultObjectType;
+  /**
    * 从原始响应中提取分页信息的位置或函数：
    * 字符串为字段路径（支持 `a.b` 嵌套）、对象为字段映射、函数则接收原始响应与调用参数。
    */
@@ -201,6 +225,7 @@ export type ModuleName =
   | 'feedback'
   | 'ticket'
   | 'system'
+  | 'setting'
   | 'build'
   | 'testtask'
   | 'release'

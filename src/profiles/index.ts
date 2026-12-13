@@ -1,6 +1,7 @@
 import { ZentaoError } from '../misc/errors.js';
-import { isNodeRuntime } from '../misc/environment.js';
-import { isRecord, normalizeSiteUrl } from '../utils/index.js';
+import { importNodeModule, isNodeRuntime } from '../misc/environment.js';
+import { isRecord } from '../utils/object.js';
+import { normalizeSiteUrl } from '../utils/url.js';
 import { withProfileFileLock } from './file-lock.js';
 import type { ServerConfig, ZentaoProfile, ZentaoProfileRecord, ZentaoProfilesStore } from '../types/index.js';
 
@@ -20,12 +21,6 @@ function cloneJson<T>(value: T): T {
 
 function nowString(): string {
   return new Date().toISOString();
-}
-
-// 通过函数参数间接化 `import(specifier)`，避免打包器把 Node 内置模块拉进
-// 浏览器 bundle；同时不依赖 `new Function`/`eval`，对严格 CSP 友好。
-function importNodeModule<T>(specifier: string): Promise<T> {
-  return import(specifier) as Promise<T>;
 }
 
 // 所有 read-modify-write 都先进入实例队列，再取得文件锁或浏览器 Web Lock。
@@ -87,7 +82,7 @@ function profileKeyFromParts(account: string, server: string): string {
   return `${normalizedAccount}@${normalizedServer}`;
 }
 
-function normalizeProfile(profile: ZentaoProfile): ZentaoProfile {
+function normalizeProfile(profile: ZentaoProfile, copyJsonValues = true): ZentaoProfile {
   if (!isRecord(profile) || typeof profile.server !== 'string' || typeof profile.account !== 'string' || typeof profile.token !== 'string') {
     throw new ZentaoError('E_INVALID_PROFILE');
   }
@@ -96,7 +91,7 @@ function normalizeProfile(profile: ZentaoProfile): ZentaoProfile {
   const account = profile.account.trim();
   if (!token || !account) throw new ZentaoError('E_INVALID_PROFILE');
 
-  const copy = cloneJson(profile) as ZentaoProfile & { key?: string };
+  const copy = copyJsonValues ? cloneJson(profile) : { ...profile };
   delete copy.key;
   return {
     ...copy,
@@ -106,7 +101,7 @@ function normalizeProfile(profile: ZentaoProfile): ZentaoProfile {
   };
 }
 
-function normalizeStore(raw: unknown): ZentaoProfilesStore {
+function normalizeStore(raw: unknown, copyJsonValues: boolean): ZentaoProfilesStore {
   if (!isRecord(raw) || !Array.isArray(raw.profiles)
     || (raw.currentProfile !== undefined && typeof raw.currentProfile !== 'string')) {
     throw new ZentaoError('E_PROFILE_STORAGE_INVALID');
@@ -114,7 +109,7 @@ function normalizeStore(raw: unknown): ZentaoProfilesStore {
 
   const profiles = raw.profiles.flatMap((profile) => {
     try {
-      return [normalizeProfile(profile as ZentaoProfile)];
+      return [normalizeProfile(profile as ZentaoProfile, copyJsonValues)];
     } catch {
       return [];
     }
@@ -126,7 +121,7 @@ function normalizeStore(raw: unknown): ZentaoProfilesStore {
 
 function parseStore(text: string): ZentaoProfilesStore {
   try {
-    return normalizeStore(JSON.parse(text));
+    return normalizeStore(JSON.parse(text), true);
   } catch (error) {
     throw new ZentaoError('E_PROFILE_STORAGE_INVALID', undefined, error);
   }
@@ -154,7 +149,8 @@ function readStore(): Promise<ZentaoProfilesStore> {
 
 function writeStore(store: ZentaoProfilesStore): Promise<void> {
   return withStorageErrors(async () => {
-    const normalizedStore = normalizeStore(store);
+    // Every entry already belongs to this operation and has JSON-compatible values.
+    const normalizedStore = normalizeStore(store, false);
     const text = `${JSON.stringify(normalizedStore, null, 2)}\n`;
 
     if (isNodeRuntime()) {
@@ -182,9 +178,9 @@ function writeStore(store: ZentaoProfilesStore): Promise<void> {
 }
 
 function toRecord(profile: ZentaoProfile): ZentaoProfileRecord {
-  const normalized = normalizeProfile(profile);
+  const normalized = normalizeProfile(profile, false);
   return {
-    ...cloneJson(normalized),
+    ...normalized,
     key: getProfileKey(normalized),
   };
 }

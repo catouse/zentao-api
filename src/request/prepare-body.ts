@@ -1,12 +1,12 @@
 import { ZentaoError } from '../misc/errors.js';
-import { isNodeRuntime } from '../misc/environment.js';
+import { importNodeModule, isNodeRuntime } from '../misc/environment.js';
 import type {
   ClientRequestBodyType,
   FileUploadDataInput,
   FileUploadPathInput,
   ModuleActionRequest,
 } from '../types/index.js';
-import { isRecord } from '../utils/index.js';
+import { isRecord } from '../utils/object.js';
 
 /** 本地路径上传的默认大小上限（50 MiB）。 */
 export const DEFAULT_MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -47,9 +47,13 @@ const MIME_TYPES: Readonly<Record<string, string>> = {
   '.zip': 'application/zip',
 };
 
-// 与 environment.ts 相同：通过变量形式的动态 import 避免浏览器 bundle 静态拉入 node:*。
-function importNodeModule<T>(specifier: string): Promise<T> {
-  return import(specifier) as Promise<T>;
+/** @internal 图片读取支持的格式，保留上传时原有的 MIME 推断。 */
+export function getImageContentType(extension: string): string | undefined {
+  if (extension === 'bmp') return 'image/bmp';
+  if (extension === 'ico') return 'image/x-icon';
+  if (extension === 'tif' || extension === 'tiff') return 'image/tiff';
+  const mime = MIME_TYPES[`.${extension}`];
+  return mime?.startsWith('image/') ? mime : undefined;
 }
 
 function isBlob(value: unknown): value is Blob {
@@ -70,7 +74,7 @@ function inferContentType(filename: string): string {
   return dotIndex >= 0 ? MIME_TYPES[normalized.slice(dotIndex)] ?? 'application/octet-stream' : 'application/octet-stream';
 }
 
-function inferExtension(contentType: string): string {
+export function inferExtension(contentType: string): string {
   const normalized = contentType.split(';', 1)[0]?.trim().toLowerCase();
   const entry = Object.entries(MIME_TYPES).find(([, type]) => type === normalized);
   return entry?.[0] ?? '.bin';
@@ -90,7 +94,7 @@ function assertUploadSize(size: number, limit: number): void {
   }
 }
 
-function normalizeFilename(value: string | undefined, fallback: string, field: string): string {
+export function normalizeFilename(value: string | undefined, fallback: string, field: string): string {
   const requested = value?.trim() || fallback.trim();
   const filename = requested.split(/[\\/]/).at(-1)?.trim() ?? '';
   if (!filename) {

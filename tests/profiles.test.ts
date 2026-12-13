@@ -36,6 +36,7 @@ beforeEach(async () => {
     timeout: undefined,
     insecure: undefined,
     persistProfiles: undefined,
+    actionAssistant: undefined,
     version: undefined,
     skipVersionCheckOnConfigError: undefined,
   });
@@ -49,6 +50,7 @@ afterEach(() => {
     timeout: undefined,
     insecure: undefined,
     persistProfiles: undefined,
+    actionAssistant: undefined,
     version: undefined,
     skipVersionCheckOnConfigError: undefined,
   });
@@ -140,6 +142,39 @@ describe('persistent profiles', () => {
     expect(stored.profiles[0].key).toBeUndefined();
     expect(statSync(join(tempHome, '.config/zentao')).mode & 0o777).toBe(0o700);
     expect(statSync(join(tempHome, '.config/zentao/zentao.json')).mode & 0o777).toBe(0o600);
+  });
+
+  test('returns independent JSON data and rejects an unserializable replacement before writing', async () => {
+    const input = {
+      server: 'https://profile.example', account: 'admin', token: 'original',
+      config: { pagers: { bug: 10 } },
+      extra: { date: new Date('2020-01-01T00:00:00Z'), omitted: undefined },
+    };
+    const record = await addProfile(input);
+    input.config.pagers.bug = 20;
+    expect(record.config?.pagers?.bug).toBe(10);
+    expect(record.extra).toEqual({ date: '2020-01-01T00:00:00.000Z' });
+    record.config!.pagers!.bug = 30;
+    expect((await getProfile())?.config?.pagers?.bug).toBe(10);
+
+    const file = join(tempHome, '.config/zentao/zentao.json');
+    const original = readFileSync(file, 'utf8');
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+    await expect(addProfile({ ...input, token: 'replacement', extra: cyclic }))
+      .rejects.toMatchObject({ code: 'E_PROFILE_STORAGE_UNAVAILABLE' });
+    expect(readFileSync(file, 'utf8')).toBe(original);
+  });
+
+  test('preserves the JSON conversion and site keys of legacy storage', async () => {
+    const dir = join(tempHome, '.config/zentao');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'zentao.json'), '{"profiles":[{"server":"https://profile.example/api.php/v2/./","account":" admin ","token":" token ","extra":[1e309,-0],"key":"stale"}]}');
+    const [record] = await getAllProfiles();
+    expect(record).toEqual({
+      server: 'https://profile.example', account: 'admin', token: 'token',
+      key: 'admin@https://profile.example', extra: [null, 0],
+    });
   });
 
   test('concurrent SDK processes preserve profiles in the shared store', async () => {
@@ -239,7 +274,9 @@ describe('persistent profiles', () => {
   });
 
   test('persists successful logins when enabled in global options', async () => {
+    const assistants: Array<string | null> = [];
     const server = createMockServer((req) => {
+      assistants.push(req.headers.get('ZenTao-Action-Assistant'));
       if (new URL(req.url).pathname.endsWith('/users/login')) {
         return Response.json({
           status: 'success',
@@ -252,8 +289,8 @@ describe('persistent profiles', () => {
     });
 
     try {
-      setGlobalOptions({ persistProfiles: true });
-      const client = new ZentaoClient({ baseUrl: server.url.toString(), timeout: 3210 });
+      setGlobalOptions({ persistProfiles: true, actionAssistant: 'Global' });
+      const client = new ZentaoClient({ baseUrl: server.url.toString(), timeout: 3210, actionAssistant: { name: 'Client' } });
 
       await client.login('admin', 'secret');
 
@@ -265,6 +302,11 @@ describe('persistent profiles', () => {
         serverConfig: { version: '22.5' },
         serverConfigFetchedAt: expect.any(String),
       }));
+      expect((await getProfile())!.config).toEqual({ timeout: 3210 });
+      setGlobalOptions({ actionAssistant: undefined });
+      const restored = await ZentaoClient.fromProfile();
+      await restored.get('/products');
+      expect(assistants).toEqual(['Global', null, null]);
     } finally {
       server.stop();
     }

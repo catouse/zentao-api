@@ -48,6 +48,7 @@
 ### 返回值
 
 - 返回形态：`list`
+- 对象类型：`task`
 - 结果字段：`tasks`
 - 分页字段：`pager`
 
@@ -88,6 +89,7 @@ const result = await request("task/list", {
 ### 返回值
 
 - 返回形态：`list`
+- 对象类型：`module`
 - 结果字段：`tree`
 
 ### SDK 示例
@@ -171,7 +173,7 @@ Schema:
     },
     "desc": {
       "type": "string",
-      "description": "任务描述"
+      "description": "任务描述 (HTML)"
     },
     "parent": {
       "type": "integer",
@@ -206,6 +208,7 @@ Schema:
 ### 返回值
 
 - 返回形态：`object`
+- 对象类型：`task`
 
 ### SDK 示例
 
@@ -251,6 +254,7 @@ const result = await request("task/create", {
 ### 返回值
 
 - 返回形态：`object`
+- 对象类型：`task`
 - 结果字段：`task`
 
 ### SDK 示例
@@ -331,7 +335,12 @@ Schema:
     },
     "desc": {
       "type": "string",
-      "description": "任务描述"
+      "description": "任务描述 (HTML)"
+    },
+    "execution": {
+      "type": "integer",
+      "format": "int32",
+      "description": "目标执行 ID。目标执行须与任务同项目，且当前用户可访问原执行和目标执行。"
     },
     "parent": {
       "type": "integer",
@@ -361,6 +370,7 @@ Schema:
 ### 返回值
 
 - 返回形态：`object`
+- 对象类型：`task`
 
 ### SDK 示例
 
@@ -379,6 +389,7 @@ const result = await request("task/update", {
   "module": 1,
   "story": 1,
   "desc": "<string>",
+  "execution": 1,
   "parent": 1
 });
 ```
@@ -434,6 +445,7 @@ Schema:
 ### 返回值
 
 - 返回形态：`object`
+- 对象类型：无统一对象类型
 
 ### SDK 示例
 
@@ -470,6 +482,7 @@ const result = await request("task/updateModule", {
 ### 返回值
 
 - 返回形态：`text`
+- 对象类型：无统一对象类型
 
 ### SDK 示例
 
@@ -504,6 +517,7 @@ const result = await request("task/delete", {
 ### 返回值
 
 - 返回形态：`text`
+- 对象类型：无统一对象类型
 
 ### SDK 示例
 
@@ -570,6 +584,7 @@ Schema:
 ### 返回值
 
 - 返回形态：`text`
+- 对象类型：无统一对象类型
 
 ### SDK 示例
 
@@ -629,6 +644,7 @@ Schema:
 ### 返回值
 
 - 返回形态：`text`
+- 对象类型：无统一对象类型
 
 ### SDK 示例
 
@@ -717,6 +733,7 @@ Schema:
 ### 返回值
 
 - 返回形态：`text`
+- 对象类型：无统一对象类型
 
 ### SDK 示例
 
@@ -803,6 +820,7 @@ Schema:
 ### 返回值
 
 - 返回形态：`text`
+- 对象类型：无统一对象类型
 
 ### SDK 示例
 

@@ -38,6 +38,7 @@
 ### 返回值
 
 - 返回形态：`list`
+- 对象类型：`system`
 - 结果字段：`systems`
 - 分页字段：`pager`
 
@@ -120,14 +121,15 @@ Schema:
   "productID": 1,
   "integrated": 0,
   "children": [],
-  "name": "smart-20260819093823",
-  "desc": "smart-20260819093823"
+  "name": "smart-20261016055323",
+  "desc": "smart-20261016055323"
 }
 ```
 
 ### 返回值
 
 - 返回形态：`object`
+- 对象类型：无统一对象类型
 
 ### SDK 示例
 
@@ -198,15 +200,16 @@ Schema:
 
 ```json
 {
-  "name": "smart-20260819093823-updated",
+  "name": "smart-20261016055323-updated",
   "children": [],
-  "desc": "smart-20260819093823-updated"
+  "desc": "smart-20261016055323-updated"
 }
 ```
 
 ### 返回值
 
 - 返回形态：`object`
+- 对象类型：无统一对象类型
 
 ### SDK 示例
 

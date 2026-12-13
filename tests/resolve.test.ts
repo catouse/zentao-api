@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
   defineModules,
-  getModule,
   getModuleAction,
   getModuleActionParams,
   getObjectProps,
@@ -10,6 +9,10 @@ import {
 } from '../src/index';
 import { resetModuleDefinitions } from '../src/modules/registry';
 import { extractPager, extractResult, resolveActionRequest } from '../src/modules/resolve';
+
+function resolveRegisteredAction(module: string, action: string, params?: Record<string, unknown>) {
+  return resolveActionRequest(module, getModuleAction(module, action)!, params);
+}
 
 afterEach(() => {
   resetModuleDefinitions();
@@ -57,7 +60,7 @@ describe('resolveActionRequest', () => {
       ],
     });
 
-    const command = resolveActionRequest(getModule('workitem')!, 'list', {
+    const command = resolveRegisteredAction('workitem', 'list', {
       productID: 1,
       projectID: '2',
       executionID: '3',
@@ -87,7 +90,7 @@ describe('resolveActionRequest', () => {
       }],
     });
 
-    expect(resolveActionRequest(getModule('widget')!, 'list').query).toEqual({});
+    expect(resolveRegisteredAction('widget', 'list').query).toEqual({});
   });
 
   test('omits a scoped-list default when source operations disagree', () => {
@@ -97,7 +100,7 @@ describe('resolveActionRequest', () => {
     expect(browseType?.defaultValue).toBeUndefined();
     expect(browseType?.description).toBe('状态');
     expect(browseType?.options?.[0]?.value).toBe('allstory');
-    expect(resolveActionRequest(getModule('story')!, 'list', { productID: 1 }).query)
+    expect(resolveRegisteredAction('story', 'list', { productID: 1 }).query)
       .not.toHaveProperty('browseType');
   });
 
@@ -111,7 +114,7 @@ describe('resolveActionRequest', () => {
       style: 'deepObject',
       explode: true,
     }));
-    expect(resolveActionRequest(getModule('user')!, 'list', { filters }).query).toEqual({ filters });
+    expect(resolveRegisteredAction('user', 'list', { filters }).query).toEqual({ filters });
   });
 
   test('preserves generated request body examples', () => {
@@ -119,6 +122,14 @@ describe('resolveActionRequest', () => {
       account: 'productmanager',
       realname: '产品经理',
     }));
+  });
+
+  test('sends the optional product workflow group in the create body', () => {
+    const product = { name: 'Workflow product' };
+    expect(getModuleAction('product', 'create')?.requestBody?.schema.properties)
+      .toMatchObject({ workflowGroup: { type: 'integer' } });
+    expect(resolveRegisteredAction('product', 'create', { ...product, workflowGroup: 7 }).data).toHaveProperty('workflowGroup', 7);
+    expect(resolveRegisteredAction('product', 'create', product).data).not.toHaveProperty('workflowGroup');
   });
 
   test('resolves scoped list paths from explicit scope and scopeID', () => {
@@ -147,7 +158,7 @@ describe('resolveActionRequest', () => {
       ],
     });
 
-    const command = resolveActionRequest(getModule('workitem')!, 'list', {
+    const command = resolveRegisteredAction('workitem', 'list', {
       scope: 'products',
       scopeID: 1,
     });
@@ -181,7 +192,7 @@ describe('resolveActionRequest', () => {
       ],
     });
 
-    const command = resolveActionRequest(getModule('workitem')!, 'list', {
+    const command = resolveRegisteredAction('workitem', 'list', {
       scope: 'products',
       scopeID: 1,
       executionID: 9,
@@ -216,7 +227,7 @@ describe('resolveActionRequest', () => {
       ],
     });
 
-    const command = resolveActionRequest(getModule('workitem')!, 'list', {
+    const command = resolveRegisteredAction('workitem', 'list', {
       scope: 'products',
       productID: 7,
     });
@@ -250,7 +261,7 @@ describe('resolveActionRequest', () => {
       ],
     });
 
-    expect(() => resolveActionRequest(getModule('workitem')!, 'list', {
+    expect(() => resolveRegisteredAction('workitem', 'list', {
       scope: 'product',
       scopeID: 1,
     })).toThrowError(expect.objectContaining({ code: 'E_INVALID_PARAM' }));
@@ -278,7 +289,7 @@ describe('resolveActionRequest', () => {
       ],
     });
 
-    const command = resolveActionRequest(getModule('widget')!, 'transition', { id: '42' });
+    const command = resolveRegisteredAction('widget', 'transition', { id: '42' });
 
     expect(command.path).toBe('/widgets/archive/42');
     expect(command.id).toBe(42);
@@ -314,7 +325,7 @@ describe('resolveActionRequest', () => {
     };
     defineModules(formModule);
 
-    const command = resolveActionRequest(getModule('form')!, 'create', {
+    const command = resolveRegisteredAction('form', 'create', {
       data: '{"name":"from data","estimate":"8"}',
       enabled: 'false',
       tags: 'api,sdk',
@@ -357,7 +368,7 @@ describe('resolveActionRequest', () => {
       ],
     });
 
-    const command = resolveActionRequest(getModule('flagform')!, 'create', {
+    const command = resolveRegisteredAction('flagform', 'create', {
       enabled: '0',
       archived: 'off',
       visible: '1',
@@ -394,7 +405,7 @@ describe('resolveActionRequest', () => {
       ],
     });
 
-    expect(() => resolveActionRequest(getModule('strictflagform')!, 'create', {
+    expect(() => resolveRegisteredAction('strictflagform', 'create', {
       enabled: 'maybe',
     })).toThrowError(expect.objectContaining({ code: 'E_INVALID_PARAM' }));
   });
@@ -425,7 +436,7 @@ describe('resolveActionRequest', () => {
       ],
     });
 
-    const command = resolveActionRequest(getModule('iteration')!, 'create', {
+    const command = resolveRegisteredAction('iteration', 'create', {
       data: {
         name: 'iteration 1',
         plans: { '1': [2] },
@@ -465,7 +476,7 @@ describe('resolveActionRequest', () => {
       ],
     });
 
-    const command = resolveActionRequest(getModule('nullableform')!, 'update', {
+    const command = resolveRegisteredAction('nullableform', 'update', {
       id: 1,
       data: {
         title: null,
@@ -506,13 +517,64 @@ describe('resolveActionRequest', () => {
       ],
     });
 
-    expect(() => resolveActionRequest(getModule('requiredform')!, 'create', {})).toThrow('name');
+    expect(() => resolveRegisteredAction('requiredform', 'create', {})).toThrow('name');
   });
 });
 
 describe('module queries', () => {
   test('returns an empty object for an unknown object type', () => {
     expect(getObjectProps('unknown')).toEqual({});
+  });
+
+  test.each([
+    ['bug', 'create', 'steps'],
+    ['project', 'createStory', 'spec'],
+    ['doc', 'update', 'content'],
+  ])('exposes HTML text metadata for %s/%s.%s', (moduleName, actionName, name) => {
+    expect(getModuleActionParams(moduleName, actionName, { roles: ['body'] })).toContainEqual(expect.objectContaining({
+      name, type: 'string', textType: 'html', description: expect.stringMatching(/\(HTML\)$/),
+    }));
+  });
+
+  test('infers HTML across parameter roles without changing descriptions or registry definitions', () => {
+    defineModules({
+      name: 'richtext',
+      actions: [{
+        minVersion: ['22.0'], name: 'create', type: 'create', path: '/richtext/{content}',
+        pathParams: { content: '路径内容 (HTML)' },
+        params: [
+          { name: 'query', description: '查询内容 (HTML)' },
+          { name: 'plain', textType: 'text' },
+          { name: 'markdown', textType: 'markdown' },
+          { name: 'mention', description: '正文 (HTML) 示例' },
+          { name: 'missing' },
+        ],
+        requestBody: { schema: {
+          type: 'object', required: ['content'],
+          properties: {
+            content: { type: 'string', description: '正文 (HTML)', textType: 'text' },
+            count: { type: 'integer' },
+          },
+        } },
+      }],
+    });
+    const original = structuredClone(getModuleAction('richtext', 'create'));
+    const params = getModuleActionParams('richtext', 'create');
+    expect(params.filter(param => param.textType === 'html')).toEqual([
+      { name: 'content', role: 'path', required: true, description: '路径内容 (HTML)', textType: 'html' },
+      { name: 'query', role: 'query', description: '查询内容 (HTML)', textType: 'html' },
+      { name: 'content', role: 'body', required: true, type: 'string', description: '正文 (HTML)', textType: 'html' },
+    ]);
+    expect(params.find(param => param.name === 'plain')?.textType).toBe('text');
+    expect(params.find(param => param.name === 'markdown')?.textType).toBe('markdown');
+    for (const name of ['mention', 'missing', 'count']) {
+      expect(params.find(param => param.name === name)).not.toHaveProperty('textType');
+    }
+    expect(params.find(param => param.name === 'count')?.type).toBe('number');
+    for (const role of ['path', 'query', 'body'] as const) {
+      expect(getModuleActionParams('richtext', 'create', { roles: [role] })).toEqual(params.filter(param => param.role === role));
+    }
+    expect(getModuleAction('richtext', 'create')).toEqual(original);
   });
 });
 

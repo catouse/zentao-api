@@ -6,7 +6,7 @@
 
 Browser & Node.js SDK for [ZenTao](https://www.zentao.net) (禅道) API v2.
 
-`zentao-api` 是一个零运行时依赖的 JavaScript/TypeScript SDK，提供底层 REST 客户端和基于模块注册表的高阶请求接口，可运行在 Node.js 18+、Bun、浏览器打包工具及 CDN/script 标签环境中。
+`zentao-api` 是一个 JavaScript/TypeScript SDK，提供底层 REST 客户端和基于模块注册表的高阶请求接口，可运行在 Node.js 18+、Bun、浏览器打包工具及 CDN/script 标签环境中。
 
 [快速开始](#快速开始) · [调用方式](#两种调用方式) · [浏览器](#浏览器) · [完整文档](#文档)
 
@@ -17,6 +17,7 @@ Browser & Node.js SDK for [ZenTao](https://www.zentao.net) (禅道) API v2.
 - 统一响应结构：自动提取业务数据和分页信息，稳定返回 `ResponseData<T>`。
 - 覆盖禅道常用模块：产品、项目、执行、需求、任务、Bug、测试、版本、发布等。
 - 内置本地数据处理：支持转换、过滤、搜索、排序、限制数量和字段摘取。
+- 富文本图片支持本地文件、Blob 和已有禅道文件 ID，上传的图片随对象保存一起绑定。
 - 可扩展模块注册表、持久化 Profile、稳定错误码及 Node.js 自签名证书支持。
 
 ## 安装
@@ -79,7 +80,7 @@ const products = await request('product/list');
 
 | 调用方式 | 适合场景 | 返回值 |
 | --- | --- | --- |
-| `request("module/action")` | 调用注册表中的常用禅道 API，自动处理参数与分页 | 统一的 `ResponseData<T>` |
+| `request("module/action")` | 调用注册表中的禅道 API，列表请求读取指定的一页 | 统一的 `ResponseData<T>` |
 | `ZentaoClient` | 调用尚未注册的路径、上传文件或读取二进制响应 | 禅道原始响应体 |
 
 ### 高阶模块请求
@@ -125,6 +126,8 @@ const bugs = await request(
 
 更多过滤语法和处理顺序见[本地数据处理指南](https://github.com/easysoft/zentao-api/blob/main/docs/guide/data-processing.md)。
 
+需要逐页读取时，用 `for await (const page of iteratePages(name, params, options))`。每次迭代才请求一页，找到目标后可用 `break` 提前结束。本地筛选可以使 `page.data` 为空，SDK 仍按服务端 `pager` 推进。[按需翻页示例](https://github.com/easysoft/zentao-api/blob/main/docs/guide/examples.md#按需翻页)
+
 ### 统一返回结构
 
 除非启用 `raw`，`request()` 始终返回以下结构：
@@ -134,6 +137,8 @@ interface ResponseData<T> {
   status: 'success' | 'fail';
   message?: string;
   data?: T;
+  resultObjectType?: string;
+  fileWarnings?: FileWarning[];
   pager?: {
     total: number;
     page: number;
@@ -152,7 +157,10 @@ interface ProductSummary {
 
 const result = await request<ProductSummary[]>('product/list', {});
 result.data?.forEach((product) => console.log(product.name));
+console.log(result.resultObjectType); // 'product'
 ```
+
+`resultObjectType` 标识结果对象的 SDK 资源类型。成功返回对象或列表时提供，空列表也保留；失败、无统一类型或动态参数无法解析时省略。`{id}` 可以标注类型，仅返回状态或消息的内置接口不标注。筛选、摘取和转换保留 action 声明的类型，不改写业务记录内的 `objectType`。
 
 需要完整服务端响应时，传入 `{ raw: true }`。此时会跳过响应归一化、本地数据处理和 `throwOnFail`：
 
@@ -163,6 +171,8 @@ const raw = await request('product/list', {}, { raw: true });
 ### 上传附件
 
 Node.js/Bun 可以直接把本地文件路径交给高阶 `request()`；SDK 会根据模块注册表构造 `multipart/form-data`。浏览器中请传 `File` 或 `Blob`，不能传本地路径。
+
+不关联业务对象时，可省略 `objectType` 和 `objectID`。
 
 ```ts
 const uploaded = await request('file/create', {
@@ -175,6 +185,34 @@ console.log(uploaded.data?.id, uploaded.data?.url);
 ```
 
 单个本地文件或 Blob 默认限制为 50 MiB；可通过单次调用选项 `maxUploadBytes` 调整。
+
+### 用 Markdown 写入富文本
+
+`request()` 的 `renderMarkdown` 选项接受同步或异步渲染回调。SDK 在 `autoFill` 前只转换显式提交的富文本字段，优先取 `params.data`，保留空字符串和已有 HTML。协同文档的 `content` 默认保留 Markdown，显式指定 `contentType: 'html'` 后参与渲染。[调用示例](https://github.com/easysoft/zentao-api/blob/main/docs/guide/examples.md#用-markdown-写入富文本)
+
+### HTML 富文本中的图片
+
+高阶请求处理 HTML 字段中的 `<img src>`。Node.js/Bun 可以引用本地图片，也可以用 `file:42` 引用已有禅道图片。
+
+```ts
+const result = await request('story/change', {
+  id: 1001,
+  title: '登录需求',
+  spec: '<img src="file:///tmp/screenshot.png" alt="screenshot.png">',
+}, {
+  continueOnFileUploadError: false,
+});
+```
+
+浏览器使用 `fileResolver` 把 HTML 中的标识映射为 Blob，例如 `fileResolver: { 'image-1': { blob: file, name: 'image.png' } }`。网络链接直接保留。没有解析器时，普通相对地址和自定义标识按原样提交。
+
+解析失败默认在上传前中止。设置 `continueOnFileResolveError: true` 后，SDK 将缺图替换为原 `alt` 的纯文本，没有说明时取原路径，然后继续保存正文。每条解析警告包含原富文本字段 `field` 和原图片路径 `path`。
+
+创建或修改对象时，SDK 为本次上传生成唯一的 `uid`。同一 Token 下的图片上传和对象保存共用这个值，服务端在保存时绑定图片。也可以传入手动预上传时使用的 `uid`。`<a>` 的属性和文字原样提交，其中嵌套的图片照常处理。
+
+使用 `await supportsFileBinding({ client })` 可在加载图片前判断当前版本是否支持 `uid` 绑定。最低版本为 `23.0 / biz14.0 / max9.0 / ipd6.0`，部署须包含服务端提交 `0a4de3a66f5` 或等效修复。
+
+默认在上传失败时把错误写入图片 `alt`，继续保存对象。设置 `continueOnFileUploadError: false` 可中止保存并清理本次已上传的图片。通过 `fileWarnings` 或 `onFileError` 查看警告，`raw: true` 时使用回调。[富文本图片与失败恢复](https://github.com/easysoft/zentao-api/blob/main/docs/guide/examples.md#html-富文本图片)
 
 ### 底层 REST 客户端
 
@@ -204,6 +242,7 @@ const created = await client.post('/products', { name: '新产品' });
 | --- | --- | --- |
 | `baseUrl` | `string` | 禅道站点根地址；SDK 自动处理 `/api.php/v2`。 |
 | `token` | `string` | 禅道 API Token；也可稍后通过 `login()` 获取。 |
+| `actionAssistant` | `ActionAssistant` | 操作辅助工具标记，支持字符串或 `{ name, info? }`，默认不发送。 |
 | `timeout` | `number` | 默认请求超时时间，单位为毫秒，默认 `10000`。 |
 | `insecure` | `boolean` | 跳过 TLS 证书校验，仅支持 Node.js 运行时。 |
 
@@ -221,7 +260,29 @@ setGlobalOptions({
 });
 ```
 
-常用全局选项包括 `client`、`version`、`recPerPage`、`limit`、`timeout`、`insecure`、`persistProfiles`、`skipVersionCheckOnConfigError`、`throwOnFail` 和 `autoFill`。优先级通常为：单次调用选项 > 全局选项 > 客户端默认值。
+常用全局选项包括 `client`、`version`、`actionAssistant`、`recPerPage`、`limit`、`relative`、`timeout`、`insecure`、`persistProfiles`、`skipVersionCheckOnConfigError`、`throwOnFail` 和 `autoFill`。优先级通常为：单次调用选项 > 全局选项 > 客户端默认值。`relative` 设置 `createLink()` 的链接形式，默认 `false`（完整网址），单次显式 `false` 可覆盖全局 `true`。
+
+富文本图片选项 `fileResolver`、`continueOnFileResolveError`、`continueOnFileUploadError`、`onFileError` 支持单次请求和全局设置，单次优先。上传图片优先使用服务端返回的 URL。仅有文件 ID 时，SDK 使用站内相对路径。
+
+### 操作辅助工具标记
+
+`actionAssistant` 会设置 `ZenTao-Action-Assistant` 请求头，供已支持该功能的禅道服务端记录操作日志。可在客户端构造参数、全局选项或单次请求选项中配置：
+
+```ts
+setGlobalOptions({ actionAssistant: 'ZenTao CLI <zentao-cli 0.4.1>' });
+
+await request('product/update', { id: 1, name: '新名称' }, {
+  actionAssistant: { name: 'AI', info: 'zentao ipd_5.0' },
+}); // 发送 ZenTao-Action-Assistant: AI <zentao ipd_5.0>
+
+await client.put('/products/1', { name: '新名称' }, { actionAssistant: '' }); // 本次关闭标记
+```
+
+导出的 `ActionAssistant` 类型为 `string | { name: string; info?: string }`。对象字段会去除首尾空白，`info` 为空或缺省时只发送名称；名称必须非空，两个字段都不能包含尖括号或控制字符，否则抛出 `E_INVALID_PARAM`。字符串直接作为头值，最终头值沿用原生 `Headers` 校验，不额外编码或截断；不能直接发送中文等非 Latin-1 字符。
+
+优先级为：单次 `actionAssistant` > 单次 `headers` 中的同名头 > 全局配置 > 客户端默认值。对象整体覆盖；`undefined` 表示继承，`''` 表示关闭标记。配置不会保存到 profile，单次覆盖不会改变默认值。登录、上传及内部预取请求也会携带有效标记，匿名 `getZentaoConfig()` 探测不携带。
+
+浏览器跨域使用时，服务端的 CORS 请求头允许列表需要包含 `ZenTao-Action-Assistant`。
 
 ### 禅道版本检查
 
@@ -352,7 +413,7 @@ import {
 const modules = getModuleNames();
 const action = getModuleAction('bug', 'create');
 const params = getModuleActionParams('bug', 'create');
-const labels = getObjectProps('bug');
+const steps = getObjectProps('bug').steps; // { label: '重现步骤', type: 'text', textType: 'html', visibility: 2 }
 
 const supported = getModule('story', { version: 'biz13.0' });
 const unavailable = getModuleAction('story', 'getGrades', { version: 'biz13.0' }); // undefined
@@ -360,6 +421,20 @@ const supportedParams = getModuleActionParams('story', 'create', { version: 'biz
 ```
 
 模块查询只使用显式传入的 `version`，省略时返回当前完整定义，不受全局版本影响。过滤后没有动作的模块不返回。旧 Action 后续新增的参数仍按当前定义返回，不做参数级版本过滤。
+
+Action 的 `resultObjectType` 支持三种定义，`getModuleAction()` 和 `exportRegistry()` 均保留它：
+
+| 定义 | 含义 |
+| --- | --- |
+| `'bug'` | 固定的结果对象类型，不要求存在同名模块 |
+| `null` | 无统一对象类型，并阻止默认推导 |
+| `{param: 'relatedObjectType', map: {projectdeliverable: 'deliverable'}}` | 从最终调用参数读取类型，按映射转换；未命中时保留原值 |
+
+省略时，在注册阶段为 `object` / `list` 动作补齐所属模块名，为其他形态补齐 `null`。动态规则读取 `beforeRequest` 执行后的 `params[param]`，要求是非空字符串。显式类型也适用于返回 `{id}` 的 `text` 动作。
+
+内置类型沿用 SDK 资源名，如 `testcase`、`change` 和 `deliverable`。`my/profile` 返回 `user`，`product/repos` 返回 `repo`；`relation/list` 可能混合多种对象，整体类型为 `null`，可读取各条记录已有的 `objectType`。类型字段不保证 `getObjectProps()` 已收录该类型的字段词典。
+
+生成定义的例外在 `scripts/zentao-api-map.json` 中配置 `resultObjectType`，再运行注册表生成器；同一 scoped-list 的各来源必须具有一致的有效类型。
 
 未注册的 API 可以新增为自定义模块：
 
@@ -417,7 +492,9 @@ bun run docs:dev          # 生成并预览文档站
 bun run check             # 完整 CI：测试、类型检查、注册表、构建、冒烟测试
 ```
 
-`bun run test:real` 会依次读取 `.env.local` 和 `env.local`，需要配置 `ZENTAO_URL`（或 `ZENTAO_BASE_URL`），以及 `ZENTAO_TOKEN` 或 `ZENTAO_ACCOUNT` / `ZENTAO_PASSWORD`。使用 `bun run test:real -- --keep-test-data` 可保留测试创建的数据。
+`bun run test:real` 会依次读取 `.env.local` 和 `env.local`，已有环境变量优先，需要配置 `ZENTAO_URL`（或 `ZENTAO_BASE_URL`），以及 `ZENTAO_TOKEN` 或 `ZENTAO_ACCOUNT` / `ZENTAO_PASSWORD`。配置文件已被 Git 忽略，日志不输出密码或 Token。使用 `bun run test:real -- --keep-test-data` 可保留测试创建的数据，供排查失败场景。
+
+认证后首先创建名称唯一的临时产品，需求、计划、项目、执行和其他业务数据均围绕该产品创建。场景独立执行，某个接口或断言失败后仍会继续其他场景；最后按依赖顺序清理，删除临时产品并通过产品列表确认删除结果。某条清理请求失败不会阻止后续清理，失败资源的 ID 会保存在报告中。默认 `bun test` 不会执行真实环境测试。
 
 测试创建和更新项目时会复用现有 Scrum 项目的有效项目流程，也可通过 `ZENTAO_WORKFLOW_GROUP` 显式指定流程 ID。没有可复用流程时默认使用开源版的 `0`；付费版需要指定有效的流程 ID。
 
@@ -426,11 +503,18 @@ bun run check             # 完整 CI：测试、类型检查、注册表、构�
 - 产品、项目集、项目、执行、计划，以及用户和团队成员维护。
 - 研发需求、业务需求、用户需求、任务、Bug、测试用例和模块目录的增删改查、状态流转，以及产品/项目/执行范围的列表。
 - 应用查询和修改、构建、测试单、发布、反馈、工单、转化操作和待办。
-- 个人、团队、产品、项目四类文档空间中的文档库、目录、文档，以及个人工作列表；可用时还会测试会议和自定义合同工作流。
+- 个人、团队、产品、项目四类文档空间中的文档库、目录、文档，以及个人工作列表、会议和自定义合同工作流。
+- 过程裁剪、质量保证计划和检查、不符合项、机会、交付物、基线、变更、周报、对象关联、项目流程和资源日历。
+- 独立临时工作流及其字段、动作、标签、子表、数据源、验证规则、配置、发布和状态流转。
+- 数据库元数据及临时产品的只读 SQL 查询、知识库和知识详情/搜索、代码空间、绑定临时产品的代码库和一次性 SSH 公钥。
 
-测试使用唯一名称创建临时数据，按依赖顺序清理；使用 Token 时仍需设置 `ZENTAO_ACCOUNT` 或 `ZENTAO_REVIEWER`，供负责人、成员和评审人字段使用。`--keep-test-data` 会保留新增场景的数据；原有生命周期场景中的“删除第二个任务”仍会执行。
+使用 Token 时仍需设置 `ZENTAO_ACCOUNT` 或 `ZENTAO_REVIEWER`，供负责人、成员和评审人字段使用。全局配置类接口使用本次运行创建的独立数据；只能读取的知识库、代码空间和报告分类会复用环境已有配置，环境中需有可读知识条目和已配置的 GitFox/向量检索服务。`--keep-test-data` 会保留新增场景的数据；原有生命周期场景中的“删除第二个任务”仍会执行，该模式不能作为完整删除覆盖的验收结果。
 
-每次运行会输出接口统计并写入 `coverage/real-env.json`（已被 Git 忽略），列出已执行、成功、失败、排除原因、尚未测试的动作及实际访问的不同路径，同时记录退出码、耗时和清理错误。动作只要出现一次失败就归入失败，即使另一组参数调用成功；动作统计不能替代场景断言结果。只有探测到明确缺失的可选服务端模块才跳过对应测试；权限、SQL、缺失控制器方法、HTML 错误页和断言失败仍会让命令以非零状态退出。没有删除 API 的问题/风险写入和额外应用创建不自动执行；应用修改只使用临时产品自动生成的应用。
+问题、风险、应用、代码库和 SSH 公钥没有注册删除 API，测试仍会执行这些写操作，并在报告的 `retainedResources` 中记录 ID 或名称，便于后续手工清理。SSH 私钥不会保存。临时产品仍按正常流程删除；测试应仅在允许这些操作的环境运行。
+
+每次运行会输出接口统计并写入 `coverage/real-env.json`，同时在 `coverage/real-env/` 保留带时间戳的报告（均已被 Git 忽略）。报告列出已执行、成功、失败、尚未测试的动作及实际访问的不同路径，同时记录临时产品 ID、退出码、耗时、清理错误和未清理资源。动作只要出现一次失败就归入失败，即使另一组参数调用成功；接口成功也不代表后续场景断言通过，应同时检查退出码和 `passed`。
+
+默认模式按当前注册表检查全部动作：接口失败、场景断言失败、清理失败或仍有未测试动作都会导致非零退出码。服务端模块缺失、工作流未发布、自定义必填字段、权限或外部服务异常均如实报错，不自动跳过。前置资源创建失败时，依赖它的动作会保留在 `untested` 中，不能计为通过；修复环境问题后重新运行验证。
 
 模块注册表由 `data/zentao-openapi.json` 生成。请勿手动编辑 `src/modules/generated.ts`；更新规范后运行：
 

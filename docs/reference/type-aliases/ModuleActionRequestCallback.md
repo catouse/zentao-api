@@ -5,13 +5,15 @@
 > **ModuleActionRequestCallback** = (`info`) => `Promise`\<`unknown`\>
 
 自定义动作的请求发送逻辑，在版本检查、参数解析和请求体准备完成后调用。
-返回原始响应数据，后续仍按动作定义提取结果、分页并应用请求选项；抛出的错误原样传递。
+返回原始响应数据，后续按动作定义提取结果、分页并应用请求选项。
+默认原样传递回调抛出的异常。需要附加附件批次或警告时，SDK 为当前请求创建异常，并通过 `cause` 保留原异常。
 
 ## Parameters
 
 | Parameter | Type | Description |
 | ------ | ------ | ------ |
-| `info` | \{ `body`: `unknown`; `bodyType?`: [`ClientRequestBodyType`](ClientRequestBodyType.md); `client`: [`ZentaoClient`](../classes/ZentaoClient.md); `insecure?`: `boolean`; `options`: [`RequestOptions`](../interfaces/RequestOptions.md); `request`: [`ModuleActionRequest`](../interfaces/ModuleActionRequest.md); `timeout?`: `number`; \} | - |
+| `info` | \{ `actionAssistant?`: [`ActionAssistant`](ActionAssistant.md); `body`: `unknown`; `bodyType?`: [`ClientRequestBodyType`](ClientRequestBodyType.md); `client`: [`ZentaoClient`](../classes/ZentaoClient.md); `insecure?`: `boolean`; `options`: [`RequestOptions`](../interfaces/RequestOptions.md); `request`: [`ModuleActionRequest`](../interfaces/ModuleActionRequest.md); `timeout?`: `number`; \} | - |
+| `info.actionAssistant?` | [`ActionAssistant`](ActionAssistant.md) | 操作辅助工具标记，未指定时回落到全局选项；需传给客户端及回调内部的后续请求。 |
 | `info.body` | `unknown` | 准备好的请求体，例如 JSON 对象或上传用的 FormData。 |
 | `info.bodyType?` | [`ClientRequestBodyType`](ClientRequestBodyType.md) | 请求体序列化方式，可直接传给客户端。 |
 | `info.client` | [`ZentaoClient`](../classes/ZentaoClient.md) | 本次调用选定的客户端。 |

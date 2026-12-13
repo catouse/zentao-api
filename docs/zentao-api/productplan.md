@@ -43,6 +43,7 @@
 ### 返回值
 
 - 返回形态：`list`
+- 对象类型：`productplan`
 - 结果字段：`productplans`
 - 分页字段：`pager`
 
@@ -115,7 +116,7 @@ Schema:
     },
     "desc": {
       "type": "string",
-      "description": "计划描述"
+      "description": "计划描述 (HTML)"
     }
   },
   "required": [
@@ -142,6 +143,7 @@ Schema:
 ### 返回值
 
 - 返回形态：`object`
+- 对象类型：`productplan`
 
 ### SDK 示例
 
@@ -182,6 +184,7 @@ const result = await request("productplan/create", {
 ### 返回值
 
 - 返回形态：`object`
+- 对象类型：`productplan`
 - 结果字段：`productplan`
 
 ### SDK 示例
@@ -244,7 +247,7 @@ Schema:
     },
     "desc": {
       "type": "string",
-      "description": "计划描述"
+      "description": "计划描述 (HTML)"
     }
   },
   "required": [
@@ -269,6 +272,7 @@ Schema:
 ### 返回值
 
 - 返回形态：`object`
+- 对象类型：无统一对象类型
 
 ### SDK 示例
 
@@ -309,6 +313,7 @@ const result = await request("productplan/update", {
 ### 返回值
 
 - 返回形态：`text`
+- 对象类型：无统一对象类型
 
 ### SDK 示例
 

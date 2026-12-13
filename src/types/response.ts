@@ -1,7 +1,21 @@
+import type { FileWarning } from './upload.js';
+
+/**
+ * 目标对象的写入结果。
+ *
+ * - `not-sent` 表示目标写请求尚未发起，例如更新前读取旧值失败。
+ * - `rejected` 表示服务端明确拒绝目标写请求。
+ * - `unknown` 表示回执不足以判定结果，需要回读对象确认。
+ * - `confirmed` 表示收到了成功回执。
+ */
+export type WriteOutcome = 'not-sent' | 'rejected' | 'unknown' | 'confirmed';
+
 /** 高阶 `request()` 归一化后的返回数据。 */
 export interface ResponseData<T = unknown> {
   /** 禅道服务端状态；非标准响应会按成功响应包装到 `data`。 */
   status: 'success' | 'fail';
+  /** 对象写操作的回执判定。读取操作省略此字段。 */
+  writeOutcome?: WriteOutcome;
   /** 禅道服务端返回的消息。 */
   message?: string;
   /** 原始消息字段；当服务端返回对象/数组等非字符串消息时保留在这里。 */
@@ -12,6 +26,13 @@ export interface ResponseData<T = unknown> {
   raw?: Record<string, unknown>;
   /** 根据模块动作 `resultGetter` 提取后的业务数据。 */
   data?: T;
+  /**
+   * 成功返回对象或列表时，按 action 声明和最终调用参数解析的 SDK 资源类型；空列表也保留类型。
+   * 无统一类型、参数无法解析或失败时省略。类型不随本地筛选、摘取和转换改变。
+   */
+  resultObjectType?: string;
+  /** 富文本图片解析、上传或清理时产生的警告。 */
+  fileWarnings?: FileWarning[];
   /** 统一分页信息。 */
   pager?: {
     /** 总记录数。 */
@@ -21,6 +42,13 @@ export interface ResponseData<T = unknown> {
     /** 每页记录数。 */
     recPerPage: number;
   };
+}
+
+/** {@link iteratePages} 交付的单页结果，包含本地处理后的记录和服务端分页信息。 */
+export interface ListPage<Row> extends ResponseData<Row[]> {
+  status: 'success';
+  data: Row[];
+  pager: NonNullable<ResponseData['pager']>;
 }
 
 /** 禅道 API 原始分页结构。 */
@@ -51,6 +79,14 @@ export interface ApiListResponse extends ApiResponse {
   pager?: Pager;
 }
 
+/** 禅道系统的工时设置。 */
+export interface WorkHourSettings {
+  /** 每日可用工时，单位为小时。 */
+  dailyWorkHours: number;
+  /** 工时展示单位，`day` 表示日，`hour` 表示小时。 */
+  effortUnit: 'day' | 'hour';
+}
+
 /** 登录接口响应结构。 */
 export interface LoginResponse extends ApiResponse {
   /** 登录成功后返回的 API Token。 */
@@ -79,6 +115,14 @@ export interface ServerConfig {
   methodVar: string;
   viewVar: string;
   sessionVar: string;
+  /** 页面根路径，例如 `/zentao/`；链接辅助方法默认从 profile.server 推导。 */
+  webRoot?: string;
+  /** GET / PATH_INFO2 页面入口路径；默认使用页面根路径下的 `index.php`。 */
+  router?: string;
+  /** 页面默认视图；链接辅助方法默认使用 `html`。 */
+  defaultView?: string;
+  /** 可选实例路径，链接辅助方法会避免重复添加已有的实例后缀。 */
+  instCode?: string;
   /** 保留服务端返回的其他配置字段。 */
   [key: string]: unknown;
 }

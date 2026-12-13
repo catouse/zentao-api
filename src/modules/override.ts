@@ -1,18 +1,32 @@
 import { extendModuleAction, defineModules, defineModuleActions } from './define.js';
 import { extractResult } from './resolve.js';
 import { snapshotToMarkdown } from '../utils/doc-helper/markdown.js';
-import { isRecord } from '../utils/index.js';
-import { request } from '../request/index.js';
-import { ZentaoError } from '../misc/errors.js';
+import { isRecord } from '../utils/object.js';
+import type { request as moduleRequest } from '../request/index.js';
+import { classifyWriteReceipt, positiveID } from '../request/write-outcome.js';
+import { assertListPage, pagerNumber } from '../request/pagination.js';
+import { getWriteAttempt, trackWrite } from '../client/write-attempt.js';
+import { captureFileSession } from '../client/index.js';
+import { asTransportError, ZentaoError } from '../misc/errors.js';
+import { VERSION_23_MINIMUMS } from '../misc/zentao-version.js';
 import type { HttpMethod, ModuleActionRequestCallback } from '../types/index.js';
 
-/** 这些内置写接口要求 JSON，不能把 HTTP 200 的 PHP/SQL 错误文本视为成功。 */
-const requestJSON: ModuleActionRequestCallback = async ({ request: command, body, bodyType, client, timeout, insecure }) => {
-  const response = await client.request(command.path, {
+/** 这些内置接口要求 JSON，不能把 HTTP 200 的 PHP/SQL 错误文本视为成功。 */
+const requestJSON: ModuleActionRequestCallback = async info => {
+  const { request: command, body, bodyType, client, timeout, insecure, actionAssistant } = info;
+  const write = getWriteAttempt(info);
+  if (write) write.phase = 'dispatching';
+  const response = await client.request(command.path, trackWrite({
     method: command.action.method!.toUpperCase() as HttpMethod,
-    query: command.query, body, bodyType, timeout, insecure, responseType: 'response',
-  });
-  const responseText = await response.text();
+    query: command.query, body, bodyType, timeout, insecure, actionAssistant, responseType: 'response',
+  } as const, write));
+  let responseText: string;
+  try {
+    responseText = await response.text();
+  } catch (error) {
+    if (!write) throw error;
+    throw (write.responseBodyError ?? asTransportError)(error);
+  }
   try {
     return JSON.parse(responseText);
   } catch {
@@ -23,6 +37,49 @@ const requestJSON: ModuleActionRequestCallback = async ({ request: command, body
       responseText,
     };
   }
+};
+
+/** The product picker consumes the full set, including options after an all-exclusive page. */
+const requestProductWorkflowOptions: ModuleActionRequestCallback = async info => {
+  const groups: { id: number; name: string }[] = [];
+  for (let pageID = 1; ; pageID++) {
+    const query = { browseType: 'normal', orderBy: 'id_asc', recPerPage: 100, pageID };
+    const page = await requestJSON({ ...info, request: { ...info.request, query } });
+    if (info.options.raw || (isRecord(page) && page.status === 'fail')) return page;
+    if (!isRecord(page) || page.status !== 'success' || !(isRecord(page.groups) || Array.isArray(page.groups))) {
+      return { status: 'fail', message: (isRecord(page) && page.message) || 'Invalid product workflow response.' };
+    }
+
+    const rows: unknown[] = Object.values(page.groups);
+    const pager = isRecord(page.pager) ? {
+      page: pagerNumber(page.pager.pageID),
+      recPerPage: pagerNumber(page.pager.recPerPage),
+      total: pagerNumber(page.pager.recTotal),
+    } : undefined;
+    const batch = { status: 'success' as const, data: rows, pager };
+    assertListPage('workflowgroup/productOptions', { pageID, rowCount: rows.length }, batch);
+
+    for (const row of rows) {
+      if (!isRecord(row) || row.status !== 'normal' || (row.exclusive !== 0 && row.exclusive !== '0')) continue;
+      const id = positiveID(row.id);
+      if (id && typeof row.name === 'string') groups.push({ id, name: row.name });
+    }
+    if (pageID * batch.pager.recPerPage >= batch.pager.total) return { status: 'success', groups };
+  }
+};
+
+/** 代码库接口只有 status=success 才成功，表单校验还可能返回 result=fail。 */
+const requestCoderJSON: ModuleActionRequestCallback = async info => {
+  const response = await requestJSON(info);
+  const write = getWriteAttempt(info);
+  if (write) {
+    const receipt = classifyWriteReceipt(response);
+    write.outcome = receipt === 'confirmed' && !(isRecord(response) && response.status === 'success') ? 'unknown' : receipt;
+  }
+  if (info.options.raw || (isRecord(response) && response.status === 'success' && response.result !== 'fail')) return response;
+  return isRecord(response)
+    ? { ...response, status: 'fail' }
+    : { status: 'fail', message: 'Invalid coder API response.', response };
 };
 
 /**
@@ -86,10 +143,208 @@ const requestJSON: ModuleActionRequestCallback = async ({ request: command, body
  *
  * @internal
  */
-export function applyBuiltinOverrides(): void {
+export function applyBuiltinOverrides(request: typeof moduleRequest): void {
+  defineModules({
+    name: 'setting',
+    display: '系统设置',
+    actions: [{
+      name: 'workHours',
+      minVersion: VERSION_23_MINIMUMS,
+      display: '获取工时设置',
+      description: 'dailyWorkHours 是每日可用工时，单位为小时。effortUnit 是工时展示单位，day 表示日，hour 表示小时。',
+      type: 'get',
+      method: 'get',
+      path: '/settings/workhours',
+      resultType: 'object',
+      resultObjectType: null,
+      resultGetter: { dailyWorkHours: 'dailyWorkHours', effortUnit: 'effortUnit' },
+      request: requestJSON,
+    }],
+  });
+
+  // 已纳入 OpenAPI 的接口仅保留 JSON 校验及兼容响应处理。
+  for (const [moduleName, actionName] of [
+    ['db', 'query'], ['db', 'tables'], ['db', 'table'],
+    ['knowledgelib', 'list'], ['knowledge', 'list'],
+    ['knowledge', 'embeddingsSearch'], ['knowledge', 'search'], ['knowledge', 'get'],
+  ]) {
+    extendModuleAction(moduleName, actionName, { request: requestJSON });
+  }
+  extendModuleAction('db', 'table', {
+    resultGetter: data => isRecord(data) ? data.table ?? data : data,
+  });
+
+  // Page controls belong to the underlying route. The picker returns all eligible options.
+  extendModuleAction('workflowgroup', 'productOptions', ({ params, pagerGetter, ...action }) => ({
+    ...action, request: requestProductWorkflowOptions,
+  }));
+
+  // 代码库接口尚未纳入 OpenAPI，需部署对应 API 2.0 实现。
+  const coderMinVersion = ['22.7', 'biz13.7', 'max8.7', 'ipd5.7'];
+  defineModules([
+    {
+      name: 'space',
+      display: '代码库空间',
+      description: '需部署代码库 API 2.0 实现，仅返回当前用户可访问的未删除空间。',
+      actions: [],
+    },
+    {
+      name: 'repo',
+      display: '代码库',
+      description: '需部署代码库 API 2.0 实现，支持查询空间代码库和创建 GitFox 代码库。',
+      actions: [],
+    },
+  ]);
+  defineModuleActions('space', {
+    name: 'list',
+    minVersion: coderMinVersion,
+    display: '获取代码库空间列表',
+    description: '需 space.browse 权限，按空间 ID 降序排列；先按当前用户权限过滤，再分页。',
+    type: 'list',
+    method: 'get',
+    path: '/spaces',
+    resultType: 'list',
+    resultGetter: 'spaces',
+    pagerGetter: 'pager',
+    request: requestCoderJSON,
+    params: [
+      { name: 'pageID', type: 'number', defaultValue: 1, description: '页码，从 1 开始的正整数' },
+      { name: 'recPerPage', type: 'number', defaultValue: 20, description: '每页条数，范围 1～100' },
+    ],
+  });
+  defineModuleActions('repo', [
+    {
+      name: 'list',
+      minVersion: coderMinVersion,
+      display: '获取空间下的代码库列表',
+      description: '需 repo.maintain 权限及空间访问权限，独立授权空间另需空间内的 repo.maintain 权限。仅返回未删除、非导入中且当前用户可访问的代码库；url.http、url.ssh 可能缺省，克隆地址保持服务端原值。',
+      type: 'list',
+      method: 'get',
+      path: '/spaces/{spaceID}/repos',
+      pathParams: { spaceID: '代码库空间 ID，正整数' },
+      resultType: 'list',
+      resultGetter: 'repos',
+      pagerGetter: 'pager',
+      request: requestCoderJSON,
+      params: [
+        { name: 'pageID', type: 'number', defaultValue: 1, description: '页码，从 1 开始的正整数' },
+        { name: 'recPerPage', type: 'number', defaultValue: 20, description: '每页条数，范围 1～100' },
+        {
+          name: 'orderBy',
+          type: 'string',
+          defaultValue: 'id_desc',
+          description: '排序方式',
+          options: [
+            { value: 'id_asc', label: 'ID 升序' },
+            { value: 'id_desc', label: 'ID 降序' },
+            { value: 'name_asc', label: '名称升序' },
+            { value: 'name_desc', label: '名称降序' },
+          ],
+        },
+      ],
+    },
+    {
+      name: 'create',
+      minVersion: coderMinVersion,
+      display: '创建代码库',
+      description: '需配置 GitFox，具备 repo.createRepo 全局权限、空间及关联产品访问权限；私有空间或独立授权空间另需空间内的 repo.create 权限，独立授权空间还需 repo.createRepo 权限。以当前 Token 用户创建，默认 main 分支并初始化 README；返回 id，不返回克隆地址。超时或后续步骤失败时远端代码库可能已创建，重试前应查询目标空间核对。',
+      type: 'create',
+      method: 'post',
+      path: '/repos',
+      resultType: 'object',
+      request: requestCoderJSON,
+      requestBody: {
+        required: true,
+        mediaType: 'application/json',
+        schema: {
+          type: 'object',
+          required: ['space', 'product', 'name'],
+          example: { space: 10, product: [12], name: 'demo' },
+          properties: {
+            space: { type: 'integer', minimum: 1, description: '代码库空间 ID，使用 JSON 数字；字段名为 space' },
+            product: {
+              type: 'array',
+              minItems: 1,
+              items: { type: 'integer', minimum: 1 },
+              description: '关联产品 ID 的非空正整数数组，例如 [12]；不接受字符串元素或逗号分隔字符串',
+            },
+            name: {
+              type: 'string',
+              minLength: 1,
+              pattern: '^[A-Za-z_][A-Za-z0-9_.-]*$',
+              description: '去除首尾空白后，以英文字母或下划线开头，后续仅允许英文字母、数字、下划线、连字符和点',
+            },
+            desc: { type: 'string', defaultValue: '', description: '代码库描述；可选字段使用默认值时应省略，不传 null' },
+            acl: {
+              type: 'string',
+              defaultValue: 'open',
+              options: [{ value: 'open', label: '公开' }, { value: 'private', label: '私有' }],
+              description: '访问权限，private 时 members 必须非空',
+            },
+            members: {
+              type: 'array',
+              defaultValue: [],
+              items: { type: 'string', minLength: 1 },
+              description: '成员账号数组，账号须存在、未删除且未关闭；acl=private 时必填且非空，服务端自动加入当前创建者',
+            },
+          },
+        },
+      },
+    },
+  ]);
+  defineModuleActions('product', {
+    name: 'repos',
+    minVersion: coderMinVersion,
+    display: '获取产品关联的代码库列表',
+    description: '需部署代码库 API 2.0 实现，具备 repo.browse 权限及产品访问权限。仅返回未删除、非导入中且当前用户可访问的代码库，不分页、不保证排序；url.http、url.ssh 可能缺省。产品不存在、已删除或不可访问时为业务失败。',
+    type: 'list',
+    method: 'get',
+    path: '/products/{productID}/repos',
+    pathParams: { productID: '产品 ID，正整数' },
+    resultType: 'list',
+    resultObjectType: 'repo',
+    resultGetter: 'repos',
+    request: requestCoderJSON,
+  });
+  defineModuleActions('my', {
+    name: 'createSSH',
+    minVersion: coderMinVersion,
+    display: '添加我的 SSH 公钥',
+    description: '需部署代码库 API 2.0 实现并配置 GitFox，将公钥添加到当前 Token 用户的 GitFox 账号，account 不能改变归属。成功仅返回 message，不返回密钥 ID；公钥错误保留在 rawMessage.publicKey 中。',
+    type: 'action',
+    method: 'post',
+    path: '/my/sshkeys',
+    resultType: 'text',
+    resultGetter: 'message',
+    request: requestCoderJSON,
+    requestBody: {
+      required: true,
+      mediaType: 'application/json',
+      schema: {
+        type: 'object',
+        required: ['name', 'publicKey'],
+        example: { name: 'coder', publicKey: 'ssh-ed25519 <替换为完整公钥内容> coder' },
+        properties: {
+          name: { type: 'string', minLength: 1, pattern: '^[A-Za-z0-9_.$-]+$', description: '密钥名称，去除首尾空白后仅允许英文字母、数字、连字符、下划线、点和 $' },
+          publicKey: { type: 'string', minLength: 1, description: '完整单行 SSH 公钥文本，去除首尾空白；支持 ssh-rsa、ecdsa-sha2-nistp256/384/521、ssh-ed25519、sk-ecdsa-sha2-nistp256@openssh.com、sk-ssh-ed25519@openssh.com 前缀，完整性及重复检查由 GitFox 处理' },
+        },
+      },
+    },
+  });
+
   for (const [moduleName, actionName] of [['product', 'create'], ['product', 'update'], ['feedback', 'close']]) {
     extendModuleAction(moduleName, actionName, { request: requestJSON });
   }
+
+  extendModuleAction('task', 'update', {
+    requestBody: {
+      schema: {
+        properties: {
+          execution: { type: 'integer', format: 'int32', description: '目标执行 ID。目标执行须与任务同项目，且当前用户可访问原执行和目标执行。' },
+        },
+      },
+    },
+  });
 
   // 产品描述是字符串；仅修正该字段，保留上游 OpenAPI 数据和其他请求体字段。
   for (const actionName of ['create', 'update']) {
@@ -101,6 +356,97 @@ export function applyBuiltinOverrides(): void {
     });
   }
 
+  const testtaskMinVersion = ['22.2', 'biz13.2', 'max8.2', 'ipd5.2'];
+  const positiveIDArray = { type: 'array', minItems: 1, items: { type: 'integer', minimum: 1 } };
+  function readIDArray(field: string, value: unknown): number[] {
+    if (!Array.isArray(value) || !value.length) {
+      throw new ZentaoError('E_INVALID_PARAM', { param: field, value: 'expected a non-empty array' });
+    }
+    return Array.from(value, item => {
+      const id = positiveID(item);
+      if (!id) throw new ZentaoError('E_INVALID_PARAM', { param: field, value: String(item) });
+      return id;
+    });
+  }
+  defineModuleActions('testtask', [
+    {
+      name: 'linkCase',
+      display: '测试单关联用例',
+      description: '按顺序配对用例 ID 和版本号。仅提交尚未关联的用例，重复关联会重建执行记录并重置指派人。',
+      minVersion: testtaskMinVersion,
+      type: 'action',
+      method: 'post',
+      path: '/testtasks/{testtaskID}/linkCase',
+      pathParams: { testtaskID: '测试单 ID' },
+      resultType: 'text',
+      resultGetter: 'message',
+      requestBody: {
+        required: true,
+        mediaType: 'application/json',
+        schema: {
+          type: 'object',
+          required: ['case', 'version'],
+          example: { case: [42, 53], version: [2, 1] },
+          properties: {
+            case: { ...positiveIDArray, description: '待关联的用例 ID 数组' },
+            version: { ...positiveIDArray, description: '对应的用例版本号，长度和顺序须与 case 一致' },
+          },
+        },
+      },
+      beforeRequest: async ({ data }) => {
+        const cases = readIDArray('case', data?.case);
+        const versions = readIDArray('version', data?.version);
+        if (cases.length !== versions.length) {
+          throw new ZentaoError('E_INVALID_PARAM', { param: 'version', value: 'expected one version per case' });
+        }
+        return { data: { ...data, case: cases, version: versions } };
+      },
+      request: async info => {
+        const response = await requestJSON(info);
+        // linkCase returns its DAO errors in message with a success status, even after a partial write.
+        if (isRecord(response) && response.status === 'success' && (isRecord(response.message) || Array.isArray(response.message))) {
+          const write = getWriteAttempt(info);
+          if (write) write.outcome = 'unknown';
+          if (!info.options.raw) return { ...response, status: 'fail' };
+        }
+        return response;
+      },
+    },
+    {
+      name: 'batchAssign',
+      display: '指派测试单用例执行人',
+      description: '把本测试单中已关联的用例指派给指定账号，同一用例可以在不同测试单中分别指派。',
+      minVersion: testtaskMinVersion,
+      type: 'action',
+      method: 'post',
+      path: '/testtasks/{testtaskID}/batchAssign',
+      pathParams: { testtaskID: '测试单 ID' },
+      resultType: 'text',
+      resultGetter: 'message',
+      request: requestJSON,
+      requestBody: {
+        required: true,
+        mediaType: 'application/json',
+        schema: {
+          type: 'object',
+          required: ['caseIdList', 'assignedTo'],
+          example: { caseIdList: [42], assignedTo: 'lisi' },
+          properties: {
+            caseIdList: { ...positiveIDArray, description: '本测试单已关联的用例 ID 数组' },
+            assignedTo: { type: 'string', minLength: 1, description: '执行人账号' },
+          },
+        },
+      },
+      beforeRequest: async ({ data }) => {
+        const cases = readIDArray('caseIdList', data?.caseIdList);
+        if (typeof data?.assignedTo !== 'string' || !data.assignedTo.trim()) {
+          throw new ZentaoError('E_INVALID_PARAM', { param: 'assignedTo', value: String(data?.assignedTo) });
+        }
+        return { data: { ...data, caseIdList: cases } };
+      },
+    },
+  ]);
+
   // 创建执行时，需要添加产品字段
   extendModuleAction('execution', 'create', (action) => {
     const required = action.requestBody!.schema?.required;
@@ -109,6 +455,108 @@ export function applyBuiltinOverrides(): void {
     }
     return action;
   });
+
+  const reviewResults = [
+    { value: 'pass', label: '通过' }, { value: 'clarify', label: '有待明确' },
+    { value: 'reject', label: '拒绝首版需求' }, { value: 'revert', label: '撤销变更' },
+  ];
+  defineModuleActions('story', [
+    {
+      name: 'submitReview',
+      minVersion: ['22.0', 'biz13.0', 'max8.0', 'ipd5.0'],
+      display: '提交研发需求评审',
+      description: '将需求交给指定评审人。重新送审会替换当前版本的评审记录。',
+      type: 'action',
+      method: 'put',
+      path: '/stories/{storyID}/submitReview',
+      pathParams: { storyID: '研发需求 ID' },
+      resultType: 'text',
+      resultGetter: 'message',
+      requestBody: {
+        required: true,
+        schema: {
+          type: 'object', required: ['reviewer'], example: { reviewer: ['lisi'] },
+          properties: {
+            reviewer: { type: 'array', minItems: 1, items: { type: 'string' }, description: '评审人账号列表' },
+          },
+        },
+      },
+      beforeRequest: async ({ data }) => {
+        const reviewers = data?.reviewer;
+        if (!Array.isArray(reviewers) || !reviewers.length || !reviewers.every(value => typeof value === 'string' && value.trim())) {
+          throw new ZentaoError('E_INVALID_PARAM', { param: 'reviewer', value: String(reviewers) });
+        }
+        return {};
+      },
+      request: requestJSON,
+    },
+    {
+      name: 'review',
+      minVersion: ['22.7', 'biz13.7', 'max8.7', 'ipd5.7'],
+      display: '评审研发需求',
+      description: '记录当前账号的评审结论。省略指派人、优先级或预计工时时，SDK 读取一次需求详情，保留缺省字段的现值。多人评审后可用 story/get 查询最终状态。',
+      type: 'action',
+      method: 'put',
+      path: '/stories/{storyID}/review',
+      pathParams: { storyID: '研发需求 ID' },
+      resultType: 'text',
+      requestBody: {
+        required: true,
+        schema: {
+          type: 'object', required: ['result'], example: { result: 'pass', comment: '验收标准已确认' },
+          properties: {
+            result: { type: 'string', description: '评审结论', options: reviewResults },
+            assignedTo: { type: 'string', description: '指派人账号' },
+            pri: { type: 'integer', description: '优先级' },
+            estimate: { type: 'number', description: '预计工时' },
+            reviewedDate: { type: 'string', description: '评审时间，默认使用客户端当前本地时间（YYYY-MM-DD HH:mm:ss）' },
+            closedReason: { type: 'string', description: '拒绝原因，result 为 reject 时必填' },
+            duplicateStory: { type: 'integer', description: '重复的需求 ID，closedReason 为 duplicate 时必填' },
+            comment: { type: 'string', description: '评审意见' },
+          },
+        },
+      },
+      beforeRequest: async ({ data }) => {
+        if (!reviewResults.some(option => option.value === data?.result)) {
+          throw new ZentaoError('E_INVALID_PARAM', { param: 'result', value: String(data?.result) });
+        }
+        if (data?.result === 'reject') {
+          if (!data.closedReason) throw new ZentaoError('E_MISSING_PARAM', { param: 'closedReason' });
+          if (data.closedReason === 'duplicate' && !positiveID(data.duplicateStory)) {
+            throw new ZentaoError('E_INVALID_PARAM', { param: 'duplicateStory', value: String(data.duplicateStory) });
+          }
+        }
+        return {};
+      },
+      request: async info => {
+        const { request: command, client, timeout, insecure, actionAssistant, options } = info;
+        const write = getWriteAttempt(info);
+        if (write) write.phase = 'preparing';
+        const data = { ...(info.body as Record<string, unknown>) };
+        const missing = ['assignedTo', 'pri', 'estimate'].filter(field => data[field] === undefined);
+        if (missing.length) {
+          const checkSession = data.uid === undefined ? undefined : client[captureFileSession]();
+          const response = await request('story/get', { id: command.id }, {
+            client, timeout, insecure, actionAssistant, throwOnFail: true,
+            forceRefreshConfig: options.forceRefreshConfig,
+            skipVersionCheckOnConfigError: options.skipVersionCheckOnConfigError,
+          });
+          checkSession?.();
+          const current = response.data;
+          if (!isRecord(current) || missing.some(field => current[field] == null)) {
+            throw new ZentaoError('E_API_FAILED', { message: 'Story details are missing required review fields.' });
+          }
+          for (const field of missing) data[field] = current[field];
+        }
+        if (data.reviewedDate === undefined) {
+          const now = new Date();
+          const localTime = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
+          data.reviewedDate = localTime.toISOString().slice(0, 19).replace('T', ' ');
+        }
+        return requestJSON(trackWrite({ ...info, body: data }, write));
+      },
+    },
+  ]);
 
   // 修改 story/update 字段定义
   extendModuleAction('story', 'update', (action) => {
@@ -157,6 +605,9 @@ export function applyBuiltinOverrides(): void {
             data.status = 'reviewing';
           } else {
             data.needNotReview = '1';
+            if (!data.status) {
+              data.status = 'active';
+            }
           }
           return { data };
         };
@@ -178,18 +629,31 @@ export function applyBuiltinOverrides(): void {
     },
   });
 
+  // 部分服务端从 query 读取 productID；复制已解析的 body 值以保留 data 优先级与类型转换。
+  extendModuleAction('bug', 'create', {
+    beforeRequest: async ({ data, query }) => {
+      if (data?.productID === undefined) return {};
+      return { query: { ...query, productID: data.productID } };
+    },
+  });
+
   // 确认表单会重置缺省字段；仅补齐可写字段，不回传详情中的其他属性。
   extendModuleAction('bug', 'confirm', {
-    request: async ({ request: command, body, bodyType, client, timeout, insecure, options }) => {
+    request: async info => {
+      const { request: command, body, client, timeout, insecure, actionAssistant, options } = info;
+      const write = getWriteAttempt(info);
+      if (write) write.phase = 'preparing';
       const data = { ...(body as Record<string, unknown>) };
       const fields = ['status', 'assignedTo', 'type', 'pri', 'deadline', 'mailto'];
       const missing = fields.filter(field => data[field] === undefined);
       if (missing.length) {
+        const checkSession = data.uid === undefined ? undefined : client[captureFileSession]();
         const response = await request('bug/get', { id: command.id }, {
-          client, timeout, insecure, throwOnFail: true,
+          client, timeout, insecure, actionAssistant, throwOnFail: true,
           forceRefreshConfig: options.forceRefreshConfig,
           skipVersionCheckOnConfigError: options.skipVersionCheckOnConfigError,
         });
+        checkSession?.();
         const current = response.data;
         if (!isRecord(current) || missing.some(field => current[field] === undefined)) {
           throw new ZentaoError('E_API_FAILED', { message: 'Bug details are incomplete; confirmation was not sent.' });
@@ -207,7 +671,7 @@ export function applyBuiltinOverrides(): void {
       if (data.assignedTo === 'closed') {
         throw new ZentaoError('E_INVALID_PARAM', { param: 'assignedTo', value: 'closed' });
       }
-      return requestJSON({ request: command, body: data, bodyType, client, timeout, insecure, options });
+      return requestJSON(trackWrite({ ...info, body: data }, write));
     },
   });
 
@@ -257,14 +721,95 @@ export function applyBuiltinOverrides(): void {
     });
   });
 
-  // OpenAPI 使用 JSON 描述 SDK 的本地文件路径入参，但实际请求仍需转换为 multipart/form-data
-  extendModuleAction('file', 'create', (action) => {
-    if (action.requestBody) {
-      action.requestBody.mediaType = 'multipart/form-data';
-      const properties = action.requestBody.schema?.properties as Record<string, Record<string, unknown>>;
-      if (properties?.file) properties.file.format = 'binary';
-    }
-    return action;
+  defineModuleActions('my', {
+    name: 'profile',
+    minVersion: VERSION_23_MINIMUMS,
+    display: '获取当前用户基础资料',
+    description: '返回当前 Token 用户的 id、dept、account、realname、nickname、avatar、role、type；avatar 可为空字符串或 null。',
+    type: 'get',
+    method: 'get',
+    path: '/my/profile',
+    resultType: 'object',
+    resultObjectType: 'user',
+    resultGetter: 'user',
+    request: requestJSON,
+  });
+  defineModuleActions('file', [
+    {
+      name: 'get',
+      minVersion: ['22.5', 'biz13.5', 'max8.5', 'ipd5.5'],
+      display: '获取附件信息',
+      description: '查询附件元数据；fileID 支持数字 ID 或既有 Base64 编码 gid。读取文件内容请使用 file/read。',
+      type: 'get',
+      method: 'get',
+      path: '/files/{fileID}',
+      pathParams: { fileID: '附件 ID 或 Base64 编码 gid' },
+      resultType: 'object',
+      resultGetter: 'file',
+      // Base64 中的 +、/ 必须保持为路径参数的一部分。
+      beforeRequest: async ({ path }) => ({ path: `/files/${encodeURIComponent(path.slice('/files/'.length))}` }),
+      request: requestJSON,
+    },
+    {
+      name: 'read',
+      minVersion: VERSION_23_MINIMUMS,
+      display: '读取附件内容',
+      description: '默认返回 ArrayBuffer；stream=1 返回 Base64 字符串。两种模式均完整载入内存，大文件流式读取可使用底层客户端的 responseType: response。',
+      type: 'get',
+      method: 'get',
+      path: '/files/{fileID}/read',
+      pathParams: { fileID: '附件数字 ID' },
+      resultType: 'object',
+      resultObjectType: null,
+      resultGetter: data => data,
+      params: [{
+        name: 'stream',
+        type: 'number',
+        defaultValue: 0,
+        description: '返回格式',
+        options: [{ value: 0, label: '原始文件内容' }, { value: 1, label: 'Base64 文本' }],
+      }],
+      request: async ({ request: command, client, timeout, insecure, actionAssistant }) => {
+        const stream = command.query?.stream;
+        if (stream !== 0 && stream !== 1 && stream !== '0' && stream !== '1') {
+          throw new ZentaoError('E_INVALID_PARAM', { param: 'stream', value: String(stream) });
+        }
+        return client.request(command.path, {
+          method: 'GET', query: command.query, timeout, insecure, actionAssistant,
+          responseType: stream === 1 || stream === '1' ? 'text' : 'arrayBuffer',
+        });
+      },
+    },
+  ]);
+
+  // 附件可不关联业务对象，创建和更新时均不强制关联参数。
+  ['create', 'update'].forEach((actionName) => {
+    extendModuleAction('file', actionName, (action) => {
+      if (action.requestBody) {
+        const schema = action.requestBody.schema as {
+          properties: Record<string, Record<string, unknown>>;
+          required?: string[];
+        };
+        if (schema.required) {
+          schema.required = schema.required.filter(name => name !== 'objectType' && name !== 'objectID');
+        }
+        for (const name of ['objectType', 'objectID']) {
+          if (schema.properties[name]) schema.properties[name].required = false;
+        }
+        // OpenAPI 的本地文件路径入参仍需转换为 multipart/form-data。
+        if (actionName === 'create') {
+          action.requestBody.mediaType = 'multipart/form-data';
+          if (schema.properties.file) schema.properties.file.format = 'binary';
+          schema.properties.extra = {
+            type: 'string',
+            defaultValue: 'editor',
+            description: '附件标记，默认 editor（文档编辑器图片），23.0 / biz14.0 / max9.0 / ipd6.0 起支持；显式空字符串用于普通附件，其他值由服务端按空字符串处理',
+            options: [{ value: '', label: '普通附件' }, { value: 'editor', label: '文档编辑器图片' }],
+          };
+        }
+      }
+      return action;
+    });
   });
 
   // 获取文档详情时支持将文档原始 JSON 内容转换为 Markdown
@@ -308,6 +853,7 @@ export function applyBuiltinOverrides(): void {
     method: 'get',
     path: '/storygrades',
     resultType: 'list',
+    resultObjectType: 'storygrade',
     resultGetter: 'grades',
   });
 

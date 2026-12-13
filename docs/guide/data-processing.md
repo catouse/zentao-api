@@ -116,11 +116,26 @@ const bug = await request('bug/123', {}, { pick: ['id', 'title'] });
 传入 `raw: true` 时，`request()` 直接返回服务端响应体，**跳过归一化与上述全部本地处理**（`filter` / `search` / `sort` / `limit` / `pick` 均不生效），也不会触发 `throwOnFail`。适合需要拿到未经加工的原始数据、自行解析分页或调试接口返回的场景。
 
 ```ts
-// 返回原始响应体，不做任何处理
+// 返回原始响应体，不做响应数据处理
 const raw = await request('bug/list', { productID: 1 }, { raw: true });
 ```
 
 缺省为 `false`。
+
+富文本图片在对象提交前上传，禅道在保存时按 `uid` 绑定图片。`pick` 和 `convertSingle` 在收到保存结果后执行。普通响应通过 `fileWarnings` 提供图片警告，使用 `raw: true` 时可通过 `onFileError` 接收警告。
+
+```ts
+const raw = await request('story/change', {
+  id: 1001,
+  title: '登录需求',
+  spec: '<img src="file:///tmp/screenshot.png" alt="screenshot.png">',
+}, {
+  raw: true,
+  onFileError: warning => console.warn(warning),
+});
+```
+
+如果保存超时或断线，可以用异常详情中的 `uid` 和 `fileIDs` 核对结果。[图片上传与失败恢复](/guide/examples#html-富文本图片)
 
 ## 直接调用处理函数
 

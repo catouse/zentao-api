@@ -44,6 +44,7 @@
 ### 返回值
 
 - 返回形态：`list`
+- 对象类型：`meeting`
 - 结果字段：`meetings`
 - 分页字段：`pager`
 
@@ -92,6 +93,7 @@ const result = await request("meeting/list", {
 ### 返回值
 
 - 返回形态：`list`
+- 对象类型：`meeting`
 - 结果字段：`meetings`
 - 分页字段：`pager`
 
@@ -141,6 +143,7 @@ const result = await request("meeting/projectMeetings", {
 ### 返回值
 
 - 返回形态：`list`
+- 对象类型：`meeting`
 - 结果字段：`meetings`
 - 分页字段：`pager`
 
@@ -260,8 +263,8 @@ Schema:
   "project": 2,
   "execution": 3,
   "name": "项目周会",
-  "begin": "2026-08-20 09:00",
-  "end": "2026-08-20 10:00",
+  "begin": "2026-10-17 09:00",
+  "end": "2026-10-17 10:00",
   "mode": "online",
   "host": "admin",
   "participant": [
@@ -276,6 +279,7 @@ Schema:
 ### 返回值
 
 - 返回形态：`object`
+- 对象类型：`meeting`
 
 ### SDK 示例
 
@@ -323,6 +327,7 @@ const result = await request("meeting/create", {
 ### 返回值
 
 - 返回形态：`object`
+- 对象类型：`meeting`
 - 结果字段：`meeting`
 
 ### SDK 示例
@@ -424,8 +429,8 @@ Schema:
 ```json
 {
   "name": "项目周会",
-  "begin": "2026-08-20 09:30",
-  "end": "2026-08-20 10:30",
+  "begin": "2026-10-17 09:30",
+  "end": "2026-10-17 10:30",
   "mode": "online",
   "host": "admin",
   "participant": [
@@ -440,6 +445,7 @@ Schema:
 ### 返回值
 
 - 返回形态：`object`
+- 对象类型：无统一对象类型
 
 ### SDK 示例
 
@@ -486,6 +492,7 @@ const result = await request("meeting/update", {
 ### 返回值
 
 - 返回形态：`text`
+- 对象类型：无统一对象类型
 
 ### SDK 示例
 
@@ -525,7 +532,7 @@ Schema:
   "properties": {
     "minutes": {
       "type": "string",
-      "description": "会议纪要"
+      "description": "会议纪要 (HTML)"
     }
   }
 }
@@ -542,6 +549,7 @@ Schema:
 ### 返回值
 
 - 返回形态：`text`
+- 对象类型：无统一对象类型
 
 ### SDK 示例
 

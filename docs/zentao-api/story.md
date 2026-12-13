@@ -17,6 +17,8 @@
 | `activate` | 激活需求 | `PUT` | `/stories/{storyID}/activate` |
 | `change` | 变更需求 | `PUT` | `/stories/{storyID}/change` |
 | `close` | 关闭需求 | `PUT` | `/stories/{storyID}/close` |
+| `submitReview` | 提交研发需求评审 | `PUT` | `/stories/{storyID}/submitReview` |
+| `review` | 评审研发需求 | `PUT` | `/stories/{storyID}/review` |
 | `getGrades` | 获取需求层级选项 | `GET` | `/storygrades` |
 
 ## 获取需求列表，支持获取项目/产品/执行下的需求
@@ -41,7 +43,7 @@
 | `orderBy` | string | 否 |  | 排序<br>`id_asc` ID 升序<br>`id_desc` ID 降序<br>`title_asc` 标题 升序<br>`title_desc` 标题 降序<br>`status_asc` 状态 升序<br>`status_desc` 状态 降序 |
 | `recPerPage` | number | 否 |  | 每页数量，不超过1000 |
 | `pageID` | number | 否 |  | 页码，从第1页开始 |
-| `filters` | array | 否 |  | 搜索条件数组，每项包含 field/operator/value/join/group；field 必须是该接口支持的搜索字段，operator 使用该接口搜索配置支持的操作符。支持搜索字段：title(需求名称，示例：关键字)；id(编号，示例：1)；keywords(关键词，示例：关键字)；status(当前状态，枚举：draft 草稿 \| reviewing 评审中 \| active 激活 \| changing 变更中 \| closed 已关闭)；pri(优先级，枚举：1 \| 2 \| 3 \| 4)；module(所属模块，示例：all)；stage(所处阶段，枚举：wait 未开始 \| planned 已计划 \| projected 研发立项 \| designing 设计中 \| designed 设计完毕 \| developing 研发中 \| developed 研发完毕 \| testing 测试中 \| tested 测试完毕 \| verified 已验收 \| rejected 验收失败 \| delivering 交付中 \| delivered 已交付 \| released 已发布 \| closed 已关闭)；product(所属产品，示例：all)；branch(branch，示例：all)；grade(需求层级，示例：all)；plan(所属计划，示例：all)；estimate(预计小时，示例：关键字)；source(来源，枚举：customer 客户 \| user 用户 \| po 产品经理 \| market 市场 \| service 客服 \| operation 运营 \| support 技术支持 \| competitor 竞争对手 \| partner 合作伙伴 \| dev 开发人员 \| tester 测试人员 \| bug Bug \| forum 论坛 \| other 其他)；sourceNote(来源备注，示例：关键字)；fromBug(来源Bug，示例：关键字)；category(类别，枚举：feature 功能 \| interface 接口 \| performance 性能 \| safe 安全 \| experience 体验 \| improve 改进 \| other 其他)；openedBy(由谁创建，用户，示例：admin)；reviewedBy(已评审人，用户，示例：admin)；result(评审结果，枚举：pass 确认通过 \| revert 撤销变更 \| clarify 有待明确 \| reject 拒绝)；assignedTo(指派给，用户，示例：admin)；closedBy(由谁关闭，用户，示例：admin)；lastEditedBy(最后修改，用户，示例：admin)；mailto(抄送给，用户，示例：admin)；closedReason(关闭原因，枚举：done 已完成 \| subdivided 已拆分 \| duplicate 重复 \| postponed 延期 \| willnotdo 不做 \| cancel 已取消 \| bydesign 设计如此)；version(版本号，示例：关键字)；openedDate(创建日期，示例：2026-01-01)；reviewedDate(评审时间，示例：2026-01-01)；assignedDate(指派日期，示例：2026-01-01)；closedDate(关闭日期，示例：2026-01-01)；lastEditedDate(最后修改日期，示例：2026-01-01)；activatedDate(激活日期，示例：2026-01-01) |
+| `filters` | array | 否 |  | 搜索条件数组，每项包含 field/operator/value/join/group；field 必须是该接口支持的搜索字段，operator 使用该接口搜索配置支持的操作符。支持搜索字段：title(需求名称，示例：关键字)；id(编号，示例：1)；keywords(关键词，示例：关键字)；status(当前状态，枚举：draft 草稿 \| reviewing 评审中 \| active 激活 \| changing 变更中 \| closed 已关闭)；pri(优先级，枚举：1 \| 2 \| 3 \| 4)；module(所属模块，示例：all)；stage(所处阶段，枚举：wait 未开始 \| planned 已计划 \| projected 研发立项 \| designing 设计中 \| designed 设计完毕 \| developing 研发中 \| developed 研发完毕 \| testing 测试中 \| tested 测试完毕 \| verified 已验收 \| rejected 验收失败 \| delivering 交付中 \| delivered 已交付 \| released 已发布 \| closed 已关闭)；product(所属产品，示例：all)；branch(branch，示例：all)；grade(需求层级，示例：all)；plan(所属计划，示例：all)；release(所属发布，示例：all)；estimate(预计小时，示例：关键字)；source(来源，枚举：customer 客户 \| user 用户 \| po 产品经理 \| market 市场 \| service 客服 \| operation 运营 \| support 技术支持 \| competitor 竞争对手 \| partner 合作伙伴 \| dev 开发人员 \| tester 测试人员 \| bug Bug \| forum 论坛 \| other 其他)；sourceNote(来源备注，示例：关键字)；fromBug(来源Bug，示例：关键字)；category(类别，枚举：feature 功能 \| interface 接口 \| performance 性能 \| safe 安全 \| experience 体验 \| improve 改进 \| other 其他)；openedBy(由谁创建，用户，示例：admin)；reviewedBy(已评审人，用户，示例：admin)；result(评审结果，枚举：pass 确认通过 \| revert 撤销变更 \| clarify 有待明确 \| reject 拒绝)；assignedTo(指派给，用户，示例：admin)；closedBy(由谁关闭，用户，示例：admin)；lastEditedBy(最后修改，用户，示例：admin)；mailto(抄送给，用户，示例：admin)；closedReason(关闭原因，枚举：done 已完成 \| subdivided 已拆分 \| duplicate 重复 \| postponed 延期 \| willnotdo 不做 \| cancel 已取消 \| bydesign 设计如此)；version(版本号，示例：关键字)；openedDate(创建日期，示例：2026-01-01)；reviewedDate(评审时间，示例：2026-01-01)；assignedDate(指派日期，示例：2026-01-01)；closedDate(关闭日期，示例：2026-01-01)；lastEditedDate(最后修改日期，示例：2026-01-01)；activatedDate(激活日期，示例：2026-01-01) |
 | `groupJoin` | string | 否 |  | 条件组之间的连接方式<br>`and` and<br>`or` or |
 
 ### 请求体
@@ -51,6 +53,7 @@
 ### 返回值
 
 - 返回形态：`list`
+- 对象类型：`story`
 - 结果字段：`stories`
 - 分页字段：`pager`
 
@@ -94,6 +97,7 @@ const result = await request("story/list", {
 ### 返回值
 
 - 返回形态：`list`
+- 对象类型：`module`
 - 结果字段：`tree`
 
 ### SDK 示例
@@ -160,7 +164,7 @@ Schema:
     },
     "spec": {
       "type": "string",
-      "description": "需求描述"
+      "description": "需求描述 (HTML)"
     },
     "category": {
       "type": "integer",
@@ -173,11 +177,15 @@ Schema:
     },
     "verify": {
       "type": "string",
-      "description": "验收标准"
+      "description": "验收标准 (HTML)"
     },
     "assignedTo": {
       "type": "string",
       "description": "指派给"
+    },
+    "status": {
+      "type": "string",
+      "description": "无有效评审人时默认 active，可显式指定状态；有有效评审人时固定为 reviewing。"
     },
     "reviewer": {
       "type": "array",
@@ -232,6 +240,7 @@ Schema:
 ### 返回值
 
 - 返回形态：`object`
+- 对象类型：`story`
 
 ### SDK 示例
 
@@ -250,6 +259,7 @@ const result = await request("story/create", {
   "source": "<string>",
   "verify": "<string>",
   "assignedTo": "<string>",
+  "status": "<string>",
   "reviewer": [
     "<string>"
   ],
@@ -282,6 +292,7 @@ const result = await request("story/create", {
 ### 返回值
 
 - 返回形态：`object`
+- 对象类型：`story`
 - 结果字段：`story`
 
 ### SDK 示例
@@ -385,6 +396,7 @@ Schema:
 ### 返回值
 
 - 返回形态：`object`
+- 对象类型：`story`
 
 ### SDK 示例
 
@@ -456,6 +468,7 @@ Schema:
 ### 返回值
 
 - 返回形态：`object`
+- 对象类型：无统一对象类型
 
 ### SDK 示例
 
@@ -492,6 +505,7 @@ const result = await request("story/updateModule", {
 ### 返回值
 
 - 返回形态：`text`
+- 对象类型：无统一对象类型
 
 ### SDK 示例
 
@@ -526,6 +540,7 @@ const result = await request("story/delete", {
 ### 返回值
 
 - 返回形态：`text`
+- 对象类型：无统一对象类型
 
 ### SDK 示例
 
@@ -586,6 +601,7 @@ Schema:
 ### 返回值
 
 - 返回形态：`text`
+- 对象类型：无统一对象类型
 
 ### SDK 示例
 
@@ -629,6 +645,10 @@ Schema:
       "type": "string",
       "description": "需求名称"
     },
+    "status": {
+      "type": "string",
+      "description": "无有效评审人时默认 active，可显式指定状态；有有效评审人时固定为 reviewing。"
+    },
     "reviewer": {
       "type": "array",
       "items": {
@@ -638,11 +658,11 @@ Schema:
     },
     "spec": {
       "type": "string",
-      "description": "需求描述"
+      "description": "需求描述 (HTML)"
     },
     "verify": {
       "type": "string",
-      "description": "验收标准"
+      "description": "验收标准 (HTML)"
     }
   },
   "required": []
@@ -665,6 +685,7 @@ Schema:
 ### 返回值
 
 - 返回形态：`text`
+- 对象类型：`story`
 
 ### SDK 示例
 
@@ -674,6 +695,7 @@ import { request } from 'zentao-api';
 const result = await request("story/change", {
   "storyID": 1,
   "title": "<string>",
+  "status": "<string>",
   "reviewer": [
     "<string>"
   ],
@@ -734,6 +756,7 @@ Schema:
 ### 返回值
 
 - 返回形态：`text`
+- 对象类型：`story`
 
 ### SDK 示例
 
@@ -744,6 +767,198 @@ const result = await request("story/close", {
   "storyID": 1,
   "closedReason": "<string>",
   "comment": "<string>"
+});
+```
+## 提交研发需求评审
+
+将需求交给指定评审人。重新送审会替换当前版本的评审记录。
+
+- SDK 调用：`request("story/submitReview", params)`
+- HTTP：`PUT /stories/{storyID}/submitReview`
+- 动作类型：`action`
+- 最低禅道版本：`22.0` / `biz13.0` / `max8.0` / `ipd5.0`
+
+### 路径参数
+
+| 参数 | 说明 |
+| --- | --- |
+| `storyID` | 研发需求 ID |
+
+### 查询参数
+
+无查询参数。
+
+### 请求体
+
+请求体必填：是
+
+Schema:
+
+```json
+{
+  "type": "object",
+  "required": [
+    "reviewer"
+  ],
+  "example": {
+    "reviewer": [
+      "lisi"
+    ]
+  },
+  "properties": {
+    "reviewer": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      },
+      "description": "评审人账号列表"
+    }
+  }
+}
+```
+
+示例:
+
+```json
+{
+  "reviewer": [
+    "lisi"
+  ]
+}
+```
+
+### 返回值
+
+- 返回形态：`text`
+- 对象类型：无统一对象类型
+- 结果字段：`message`
+
+### SDK 示例
+
+```ts
+import { request } from 'zentao-api';
+
+const result = await request("story/submitReview", {
+  "storyID": 1,
+  "reviewer": [
+    "lisi"
+  ]
+});
+```
+## 评审研发需求
+
+记录当前账号的评审结论。省略指派人、优先级或预计工时时，SDK 读取一次需求详情，保留缺省字段的现值。多人评审后可用 story/get 查询最终状态。
+
+- SDK 调用：`request("story/review", params)`
+- HTTP：`PUT /stories/{storyID}/review`
+- 动作类型：`action`
+- 最低禅道版本：`22.7` / `biz13.7` / `max8.7` / `ipd5.7`
+
+### 路径参数
+
+| 参数 | 说明 |
+| --- | --- |
+| `storyID` | 研发需求 ID |
+
+### 查询参数
+
+无查询参数。
+
+### 请求体
+
+请求体必填：是
+
+Schema:
+
+```json
+{
+  "type": "object",
+  "required": [
+    "result"
+  ],
+  "example": {
+    "result": "pass",
+    "comment": "验收标准已确认"
+  },
+  "properties": {
+    "result": {
+      "type": "string",
+      "description": "评审结论",
+      "options": [
+        {
+          "value": "pass",
+          "label": "通过"
+        },
+        {
+          "value": "clarify",
+          "label": "有待明确"
+        },
+        {
+          "value": "reject",
+          "label": "拒绝首版需求"
+        },
+        {
+          "value": "revert",
+          "label": "撤销变更"
+        }
+      ]
+    },
+    "assignedTo": {
+      "type": "string",
+      "description": "指派人账号"
+    },
+    "pri": {
+      "type": "integer",
+      "description": "优先级"
+    },
+    "estimate": {
+      "type": "number",
+      "description": "预计工时"
+    },
+    "reviewedDate": {
+      "type": "string",
+      "description": "评审时间，默认使用客户端当前本地时间（YYYY-MM-DD HH:mm:ss）"
+    },
+    "closedReason": {
+      "type": "string",
+      "description": "拒绝原因，result 为 reject 时必填"
+    },
+    "duplicateStory": {
+      "type": "integer",
+      "description": "重复的需求 ID，closedReason 为 duplicate 时必填"
+    },
+    "comment": {
+      "type": "string",
+      "description": "评审意见"
+    }
+  }
+}
+```
+
+示例:
+
+```json
+{
+  "result": "pass",
+  "comment": "验收标准已确认"
+}
+```
+
+### 返回值
+
+- 返回形态：`text`
+- 对象类型：无统一对象类型
+
+### SDK 示例
+
+```ts
+import { request } from 'zentao-api';
+
+const result = await request("story/review", {
+  "storyID": 1,
+  "result": "pass",
+  "comment": "验收标准已确认"
 });
 ```
 ## 获取需求层级选项
@@ -768,6 +983,7 @@ const result = await request("story/close", {
 ### 返回值
 
 - 返回形态：`list`
+- 对象类型：`storygrade`
 - 结果字段：`grades`
 
 ### SDK 示例

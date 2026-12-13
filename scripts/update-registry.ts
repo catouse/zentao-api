@@ -9,7 +9,13 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { validateMinVersion } from '../src/misc/zentao-version.js';
+import { ACTION_DEFAULTS } from '../src/modules/action-defaults.js';
+import { HTML_DESCRIPTION_MARKER, isHtmlField } from '../src/modules/html-fields.js';
+import { objectProps } from '../src/modules/object-props.js';
+import { defaultResultObjectType, isResultObjectType } from '../src/modules/result-object-type.js';
+import type { ModuleActionMethod, ModuleActionResultObjectType, ModuleActionResultType, ModuleActionType } from '../src/types/module.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -118,6 +124,20 @@ const TAG_DISPLAY: Record<string, string> = {
     doc: '文档',
     todo: '待办',
     my: '地盘',
+    process: '过程裁剪',
+    auditplan: '质量保证计划',
+    nc: '不符合项',
+    opportunity: '机会',
+    deliverable: '交付物',
+    baseline: '基线',
+    change: '项目变更',
+    relation: '对象关联',
+    workflowgroup: '流程模板',
+    resourcecalendar: '人力资源日历',
+    weekly: '项目周报',
+    db: '数据库',
+    knowledgelib: '知识库',
+    knowledge: '知识',
 };
 
 const SCOPE_LABELS: Record<string, string> = {
@@ -279,7 +299,7 @@ function paramDescription(paramName: string): string {
  *
  * Falls back gracefully: if no pattern matches, returns the raw string.
  */
-function parseDescriptionOptions(raw: string): {
+export function parseDescriptionOptions(raw: string): {
     description: string;
     defaultValue?: string;
     options?: { value: string; label: string }[];
@@ -289,8 +309,8 @@ function parseDescriptionOptions(raw: string): {
         let defaultValue: string | undefined;
         let options: { value: string; label: string }[] | undefined;
 
-        // Extract default value: "默认是XXX" / "默认XXX"
-        const defaultMatch = raw.match(/默认(?:是|为)?\s*(\S+?)(?:[。，,.)\uff09\s]|$)/);
+        // Extract explicit codes/numbers, not prose such as "使用页面默认值".
+        const defaultMatch = raw.match(/默认(?:值)?(?:是|为)?\s*([-\w]\S*?)(?:[。，,.)\uff09\s]|$)/);
         if (defaultMatch) {
             defaultValue = defaultMatch[1];
         }
@@ -357,10 +377,11 @@ function findParenthesizedSegment(raw: string): { content: string; index: number
 
             depth -= 1;
             if (depth === 0) {
-                return {
-                    content: raw.slice(start + 1, cursor),
-                    index: start,
-                };
+                const content = raw.slice(start + 1, cursor);
+                // 说明性括号（如“区分大小写”）可能位于真正的选项列表之前。
+                if (content.includes('|')) return { content, index: start };
+                start = cursor;
+                break;
             }
         }
     }
@@ -405,56 +426,48 @@ function parsePipeOptions(str: string): { value: string; label: string }[] {
 
 interface ClassifiedAction {
     name: string;
-    type: 'list' | 'get' | 'create' | 'update' | 'delete' | 'action';
-    method: 'get' | 'post' | 'put' | 'delete';
-    resultType: 'text' | 'object' | 'list';
+    type: ModuleActionType;
+    method: Lowercase<ModuleActionMethod>;
 }
-
-const ACTION_TYPES = new Set<ClassifiedAction['type']>([
-    'list',
-    'get',
-    'create',
-    'update',
-    'delete',
-    'action',
-]);
-
-const RESULT_TYPE_BY_ACTION_TYPE: Record<ClassifiedAction['type'], ClassifiedAction['resultType']> = {
-    list: 'list',
-    get: 'object',
-    create: 'object',
-    update: 'object',
-    delete: 'text',
-    action: 'text',
-};
 
 function resolveActionType(
     mapping: ActionMapping | undefined,
-    fallback: ClassifiedAction['type'],
+    fallback: ModuleActionType,
     mappingKey: string,
-): ClassifiedAction['type'] {
+): ModuleActionType {
     const mappedType = mapping?.type;
     if (mappedType === undefined) return fallback;
-    if (typeof mappedType === 'string' && ACTION_TYPES.has(mappedType as ClassifiedAction['type'])) {
-        return mappedType as ClassifiedAction['type'];
+    if (typeof mappedType === 'string' && Object.hasOwn(ACTION_DEFAULTS, mappedType)) {
+        return mappedType as ModuleActionType;
     }
     throw new Error(`Invalid action type in action mapping "${mappingKey}".`);
 }
 
 function resolveActionResultType(
     mapping: ActionMapping | undefined,
-    actionType: ClassifiedAction['type'],
-    fallback: ClassifiedAction['resultType'],
+    actionType: ModuleActionType,
     mappingKey: string,
-): ClassifiedAction['resultType'] {
+): ModuleActionResultType {
     const mappedResultType = mapping?.resultType;
     if (mappedResultType === undefined) {
-        return mapping?.type === undefined ? fallback : RESULT_TYPE_BY_ACTION_TYPE[actionType];
+        return ACTION_DEFAULTS[actionType].resultType;
     }
     if (mappedResultType === 'text' || mappedResultType === 'object' || mappedResultType === 'list') {
         return mappedResultType;
     }
     throw new Error(`Invalid resultType in action mapping "${mappingKey}".`);
+}
+
+function resolveActionResultObjectType(
+    mapping: ActionMapping | undefined,
+    moduleName: string,
+    resultType: ModuleActionResultType,
+    mappingKey: string,
+): ModuleActionResultObjectType {
+    const value = mapping?.resultObjectType;
+    if (value === undefined) return defaultResultObjectType(moduleName, resultType);
+    if (isResultObjectType(value)) return value;
+    throw new Error(`Invalid resultObjectType in action mapping "${mappingKey}".`);
 }
 
 function classifyOperation(httpMethod: string, path: string): ClassifiedAction {
@@ -465,35 +478,35 @@ function classifyOperation(httpMethod: string, path: string): ClassifiedAction {
 
     // PUT /resources/:id/{verb} -> action
     if (method === 'put' && !lastSeg.startsWith(':') && secondLast.startsWith(':')) {
-        return { name: lastSeg, type: 'action', method, resultType: 'text' };
+        return { name: lastSeg, type: 'action', method };
     }
 
     // DELETE -> delete
     if (method === 'delete') {
-        return { name: 'delete', type: 'delete', method, resultType: 'text' };
+        return { name: 'delete', type: 'delete', method };
     }
 
     // POST -> create
     if (method === 'post') {
-        return { name: 'create', type: 'create', method, resultType: 'object' };
+        return { name: 'create', type: 'create', method };
     }
 
     // GET with last segment being a param -> get (detail)
     if (method === 'get' && lastSeg.startsWith(':')) {
-        return { name: 'get', type: 'get', method, resultType: 'object' };
+        return { name: 'get', type: 'get', method };
     }
 
     // GET collection (no trailing param) -> list
     if (method === 'get') {
-        return { name: 'list', type: 'list', method, resultType: 'list' };
+        return { name: 'list', type: 'list', method };
     }
 
     // PUT on item path -> update
     if (method === 'put') {
-        return { name: 'update', type: 'update', method, resultType: 'object' };
+        return { name: 'update', type: 'update', method };
     }
 
-    return { name: httpMethod.toLowerCase(), type: 'action', method, resultType: 'text' };
+    return { name: httpMethod.toLowerCase(), type: 'action', method };
 }
 
 // ---------------------------------------------------------------------------
@@ -565,9 +578,12 @@ function buildParams(parameters: OpenAPIParam[] | undefined): RegistryParam[] | 
     };
 
     return queryParams.map(p => {
-        const parsed = parseDescriptionOptions(p.description ?? p.name);
-        const desc = parsed.description || PARAM_DESC_FALLBACK[p.name] || p.name;
         const schemaType = p.schema?.type;
+        // Structured parameter descriptions can contain enums for nested fields.
+        const parsed: ReturnType<typeof parseDescriptionOptions> = schemaType === 'array' || schemaType === 'object'
+            ? { description: p.description ?? p.name }
+            : parseDescriptionOptions(p.description ?? p.name);
+        const desc = parsed.description || PARAM_DESC_FALLBACK[p.name] || p.name;
         const type: RegistryParam['type'] = schemaType === 'integer' || schemaType === 'number'
             ? 'number'
             : schemaType === 'boolean' || schemaType === 'array' || schemaType === 'object'
@@ -600,6 +616,22 @@ interface RegistryRequestBody {
     example?: unknown;
 }
 
+export function addHtmlPropertyDescriptions(schema: Record<string, unknown>, tag?: string): Record<string, unknown> {
+    const props = objectProps[tag?.toLowerCase() ?? ''];
+    const properties = schema.properties;
+    if (!props || !properties || typeof properties !== 'object' || Array.isArray(properties)) return schema;
+
+    let updatedProperties: Record<string, unknown> | undefined;
+    for (const [name, property] of Object.entries(properties)) {
+        if (props[name]?.textType !== 'html' || !property || typeof property !== 'object' || Array.isArray(property)) continue;
+        const description = typeof property.description === 'string' ? property.description : '';
+        if (isHtmlField(description)) continue;
+        updatedProperties ??= { ...properties };
+        updatedProperties[name] = { ...property, description: description ? `${description} ${HTML_DESCRIPTION_MARKER}` : HTML_DESCRIPTION_MARKER };
+    }
+    return updatedProperties ? { ...schema, properties: updatedProperties } : schema;
+}
+
 function buildRequestBody(op: OpenAPIOperation): RegistryRequestBody | undefined {
     const rb = op.requestBody;
     if (!rb) return undefined;
@@ -615,7 +647,7 @@ function buildRequestBody(op: OpenAPIOperation): RegistryRequestBody | undefined
 
     const result: RegistryRequestBody = {
         type: 'object',
-        schema: content.schema,
+        schema: addHtmlPropertyDescriptions(content.schema, op.tags?.[0]),
     };
     if (rb.required) result.required = true;
     if (mediaType !== 'application/json') result.mediaType = mediaType;
@@ -754,7 +786,7 @@ function buildRegistry(): RegistryBuildResult {
     }
 
     const modules: string[] = [];
-    const actionMetaByModule: Array<{ name: string; actions: Map<string, ClassifiedAction['resultType']> }> = [];
+    const actionMetaByModule: Array<{ name: string; actions: Map<string, ModuleActionResultType> }> = [];
     const actionNameConflicts: ActionNameConflict[] = [];
 
     for (const moduleName of moduleOrder) {
@@ -790,12 +822,12 @@ function buildRegistry(): RegistryBuildResult {
         // Build actions - each entry is the lines BETWEEN { and } (not including the braces)
         const actionBodies: string[] = [];
         const actionDisplayNames: string[] = [];
-        const actionMeta = new Map<string, ClassifiedAction['resultType']>();
+        const actionMeta = new Map<string, ModuleActionResultType>();
         const generatedActions: GeneratedActionRecord[] = [];
 
         const recordAction = (
             name: string,
-            resultType: ClassifiedAction['resultType'],
+            resultType: ModuleActionResultType,
             operations: OperationReference[],
         ) => {
             generatedActions.push({ name, operations });
@@ -823,7 +855,7 @@ function buildRegistry(): RegistryBuildResult {
             const mappedProperties = new Map<string, unknown>();
             for (const scoped of scopedLists) {
                 for (const [property, value] of Object.entries(scoped.mapping ?? {})) {
-                    if (property === 'module' || property === 'name') continue;
+                    if (property === 'module' || property === 'name' || property === 'resultObjectType') continue;
                     if (mappedProperties.has(property)
                         && JSON.stringify(mappedProperties.get(property)) !== JSON.stringify(value)) {
                         throw new Error(
@@ -837,9 +869,16 @@ function buildRegistry(): RegistryBuildResult {
             const resultType = resolveActionResultType(
                 mergedMapping,
                 'list',
-                'list',
                 actionMapKey('get', first.originalPath),
             );
+            const objectTypes = scopedLists.map(scoped => {
+                const key = actionMapKey('get', scoped.originalPath);
+                const scopedType = resolveActionResultType(scoped.mapping, 'list', key);
+                return resolveActionResultObjectType(scoped.mapping, moduleName, scopedType, key);
+            });
+            if (objectTypes.some(value => !isDeepStrictEqual(value, objectTypes[0]))) {
+                throw new Error(`Conflicting resultObjectType for merged ${moduleName}/list action.`);
+            }
 
             const scopeDisplayParts = scopeOptions.map(o => o.label).join('/');
             const listDisplay = `获取${display}列表，支持获取${scopeDisplayParts}下的${display}`;
@@ -860,6 +899,7 @@ function buildRegistry(): RegistryBuildResult {
                 propertyBlocks.set('path', `                path: '${escapeStr(`/{scope}/{scopeID}/${first.childResource}`)}',\n`);
             }
             propertyBlocks.set('resultType', `                resultType: '${resultType}',\n`);
+            propertyBlocks.set('resultObjectType', formatMappedActionProperty('resultObjectType', objectTypes[0]));
             if (pagerGetter) {
                 propertyBlocks.set('pagerGetter', `                pagerGetter: '${escapeStr(pagerGetter)}',\n`);
             }
@@ -883,7 +923,7 @@ function buildRegistry(): RegistryBuildResult {
                 propertyBlocks.set('params', paramsBlock);
             }
             for (const [property, value] of mappedProperties) {
-                propertyBlocks.set(property, formatMappedActionProperty(property, value));
+                propertyBlocks.set(property, formatMappedActionProperty(property, value, first.operation.tags?.[0]));
             }
             const body = [...propertyBlocks.values()].join('');
             actionBodies.push(body);
@@ -912,7 +952,6 @@ function buildRegistry(): RegistryBuildResult {
             const resultType = resolveActionResultType(
                 entry.mapping,
                 actionType,
-                classification.resultType,
                 reference.mappingKey,
             );
             const actionName = entry.mapping?.name ?? classification.name;
@@ -929,7 +968,7 @@ function buildRegistry(): RegistryBuildResult {
                 ? inferResultGetter(entry.op, actionType) : undefined;
             const pagerGetter = actionType === 'list' ? inferPagerGetter(entry.op) : undefined;
 
-            const params = (actionType === 'list') ? buildParams(entry.op.parameters) : undefined;
+            const params = buildParams(entry.op.parameters);
             const requestBody = buildRequestBody(entry.op);
 
             const propertyBlocks = new Map<string, string>();
@@ -940,6 +979,8 @@ function buildRegistry(): RegistryBuildResult {
             propertyBlocks.set('method', `                method: '${actionMethod}',\n`);
             propertyBlocks.set('path', `                path: '${escapeStr(bracePath)}',\n`);
             propertyBlocks.set('resultType', `                resultType: '${resultType}',\n`);
+            propertyBlocks.set('resultObjectType', formatMappedActionProperty('resultObjectType',
+                resolveActionResultObjectType(entry.mapping, moduleName, resultType, reference.mappingKey)));
 
             if (pagerGetter) {
                 propertyBlocks.set('pagerGetter', `                pagerGetter: '${escapeStr(pagerGetter)}',\n`);
@@ -982,8 +1023,8 @@ function buildRegistry(): RegistryBuildResult {
             }
 
             for (const [property, value] of Object.entries(entry.mapping ?? {})) {
-                if (property === 'module') continue;
-                propertyBlocks.set(property, formatMappedActionProperty(property, value));
+                if (property === 'module' || property === 'resultObjectType') continue;
+                propertyBlocks.set(property, formatMappedActionProperty(property, value, entry.op.tags?.[0]));
             }
 
             const body = [...propertyBlocks.values()].join('');
@@ -1093,11 +1134,15 @@ function formatTypePropertyName(name: string): string {
     return /^[$A-Z_a-z][$\w]*$/.test(name) ? name : `'${escapeStr(name)}'`;
 }
 
-function formatMappedActionProperty(property: string, value: unknown): string {
+function formatMappedActionProperty(property: string, value: unknown, tag?: string): string {
     const key = formatTypePropertyName(property);
     if (property === 'minVersion') {
         validateMinVersion(value);
         return `                minVersion: [${value.map(version => `'${escapeStr(version)}'`).join(', ')}],\n`;
+    }
+    if (property === 'requestBody' && value && typeof value === 'object' && 'schema' in value
+        && value.schema && typeof value.schema === 'object' && !Array.isArray(value.schema)) {
+        value = { ...value, schema: addHtmlPropertyDescriptions(value.schema as Record<string, unknown>, tag) };
     }
     const literal = typeof value === 'string'
         ? `'${escapeStr(value)}'`

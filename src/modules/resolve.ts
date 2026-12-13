@@ -1,7 +1,6 @@
 import { ZentaoError } from '../misc/errors.js';
-import type { ListPagerInfo, ModuleAction, ModuleActionRequest, ModuleDefinition, RequestProcessOptions } from '../types/index.js';
-import { getNestedValue, isBlank, isRecord } from '../utils/index.js';
-import { getModuleAction } from './registry.js';
+import type { ListPagerInfo, ModuleAction, ModuleActionRequest, RequestProcessOptions } from '../types/index.js';
+import { getNestedValue, isBlank, isRecord } from '../utils/object.js';
 
 const SCOPE_MAP: Record<string, string> = {
   product: 'products',
@@ -57,7 +56,7 @@ function resolvePath(action: ModuleAction, values: Record<string, string | numbe
 }
 
 /** 支持用户通过 `params.data` 传入 JSON 字符串或对象作为请求体基础值。 */
-function parseData(value: unknown): Record<string, unknown> | undefined {
+export function parseRequestData(value: unknown): Record<string, unknown> | undefined {
   if (value === undefined) return undefined;
   if (typeof value === 'string') {
     try {
@@ -68,6 +67,14 @@ function parseData(value: unknown): Record<string, unknown> | undefined {
     }
   }
   return isRecord(value) ? value : undefined;
+}
+
+/** 取显式字段所属的对象。请求体只复制 params.data 中自身可枚举的字段。 */
+export function explicitBodyFieldSource(
+  params: Record<string, unknown>, data: Record<string, unknown> | undefined, key: string,
+): Record<string, unknown> | undefined {
+  if (data && Object.prototype.propertyIsEnumerable.call(data, key)) return data;
+  return Object.hasOwn(params, key) ? params : undefined;
 }
 
 const TRUTHY_STRINGS = new Set(['true', '1', 'yes', 'on']);
@@ -110,7 +117,7 @@ function coerceValue(value: unknown, type: string | undefined, paramName: string
 
 /** 解析路径占位符的取值：scope 列表前缀、对象 ID，以及默认值补齐。 */
 function resolvePathValues(
-  module: ModuleDefinition,
+  moduleName: string,
   action: ModuleAction,
   params: Record<string, unknown>,
 ): { values: Record<string, string | number>; id?: number } {
@@ -127,7 +134,7 @@ function resolvePathValues(
 
   // 对象 ID 可来自 `id`、`{module}ID` 或路径中的 `xxxID` 占位符。
   const idParamName = pathParamNames.find((key) => key.endsWith('ID') && key !== 'scopeID');
-  const idValue = params.id ?? params[`${module.name}ID`] ?? (idParamName ? params[idParamName] : undefined);
+  const idValue = params.id ?? params[`${moduleName}ID`] ?? (idParamName ? params[idParamName] : undefined);
   const idNumber = idValue === undefined ? Number.NaN : Number(idValue);
   const id = Number.isNaN(idNumber) ? undefined : idNumber;
   if (idParamName && id !== undefined) {
@@ -181,7 +188,7 @@ function buildQuery(action: ModuleAction, params: Record<string, unknown>): Reco
 
 /** 按 requestBody schema 组装请求体，并对各字段做取值优先级解析与类型转换。 */
 function buildRequestBody(action: ModuleAction, params: Record<string, unknown>): Record<string, unknown> | undefined {
-  const base = parseData(params.data);
+  const base = parseRequestData(params.data);
   if (action.requestBody?.schema?.type !== 'object') return base;
 
   const data: Record<string, unknown> = base ? { ...base } : {};
@@ -192,13 +199,12 @@ function buildRequestBody(action: ModuleAction, params: Record<string, unknown>)
   const required = new Set(schema.required ?? []);
   for (const [key, property] of Object.entries(schema.properties ?? {})) {
     // body 字段优先级：params.data 中的字段 > 平铺 params 字段 > schema 默认值。
-    const hasDataValue = Object.prototype.hasOwnProperty.call(data, key);
-    const hasParamValue = Object.prototype.hasOwnProperty.call(params, key);
-    const raw = hasDataValue ? data[key] : hasParamValue ? params[key] : property.defaultValue;
+    const source = explicitBodyFieldSource(params, data, key);
+    const raw = source ? source[key] : property.defaultValue;
     if (raw === undefined && (property.required || required.has(key))) {
       throw new ZentaoError('E_MISSING_PARAM', { param: key });
     }
-    const value = coerceValue(raw, property.type, key, hasDataValue);
+    const value = coerceValue(raw, property.type, key, source === data);
     if (value !== undefined) {
       data[key] = value;
     }
@@ -206,19 +212,15 @@ function buildRequestBody(action: ModuleAction, params: Record<string, unknown>)
   return data;
 }
 
-/** 将模块名、动作名和调用参数解析为实际 API 请求路径、查询参数和请求体。 */
+/** 将已选择的动作定义和调用参数解析为实际 API 请求路径、查询参数和请求体。 */
 export function resolveActionRequest(
-  module: ModuleDefinition,
-  actionName: string,
+  moduleName: string,
+  action: ModuleAction,
   params: Record<string, unknown> = {},
 ): ModuleActionRequest {
-  const action = getModuleAction(module.name, actionName);
-  if (!action) {
-    throw new ZentaoError('E_INVALID_ACTION', { module: module.name, action: actionName });
-  }
-  const { values, id } = resolvePathValues(module, action, params);
+  const { values, id } = resolvePathValues(moduleName, action, params);
   return {
-    module: module.name,
+    module: moduleName,
     action,
     params,
     path: resolvePath(action, values),
@@ -253,6 +255,7 @@ export function extractPager(
   response: Record<string, unknown>,
   params: Record<string, unknown> = {},
   options: RequestProcessOptions = {},
+  toNumber: (value: unknown) => number = Number,
 ): ListPagerInfo | undefined {
   const getter = action.pagerGetter;
   if (!getter) return response.pager as ListPagerInfo | undefined;
@@ -264,8 +267,8 @@ export function extractPager(
   const recTotal = getNestedValue(response, getter.recTotal);
   if (page === undefined || recPerPage === undefined || recTotal === undefined) return undefined;
   return {
-    pageID: Number(page),
-    recPerPage: Number(recPerPage),
-    recTotal: Number(recTotal),
+    pageID: toNumber(page),
+    recPerPage: toNumber(recPerPage),
+    recTotal: toNumber(recTotal),
   };
 }

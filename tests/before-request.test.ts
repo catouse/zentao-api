@@ -5,6 +5,7 @@ import {
   defineModules,
   extendModuleAction,
   getModuleAction,
+  getModuleActionParams,
   request,
   setGlobalOptions,
   type ModuleActionBeforeRequestCallback,
@@ -23,6 +24,7 @@ afterEach(() => {
     limit: undefined,
     timeout: undefined,
     insecure: undefined,
+    actionAssistant: undefined,
     throwOnFail: undefined,
     autoFill: undefined,
   });
@@ -38,6 +40,12 @@ describe('builtin requirement review hooks', () => {
     ['epic', 'change'],
   ] as const;
 
+  test.each(actions)('%s/%s exposes status as an optional body parameter', (moduleName, actionName) => {
+    expect(getModuleActionParams(moduleName, actionName, { roles: ['body'] })).toContainEqual(expect.objectContaining({
+      name: 'status', role: 'body', type: 'string', required: false,
+    }));
+  });
+
   test.each(actions)('%s/%s sends reviewing status when reviewers are provided', async (moduleName, actionName) => {
     const client = new ZentaoClient('http://zentao.test');
     const transport = spyOn(client, 'request').mockResolvedValue({ status: 'success' });
@@ -45,7 +53,7 @@ describe('builtin requirement review hooks', () => {
 
     for (const reviewer of [['admin'], 'admin']) {
       await request(`${moduleName}/${actionName}`, {
-        id: 7, productID: 1, title: 'Review this requirement', reviewer,
+        id: 7, productID: 1, title: 'Review this requirement', reviewer, status: 'draft',
       });
       const body = transport.mock.calls.at(-1)![1]!.body;
       expect(body).toMatchObject({
@@ -55,7 +63,7 @@ describe('builtin requirement review hooks', () => {
     }
   });
 
-  test.each(actions)('%s/%s skips review when reviewers are absent or empty', async (moduleName, actionName) => {
+  test.each(actions)('%s/%s defaults to active when reviewers are absent or empty', async (moduleName, actionName) => {
     const client = new ZentaoClient('http://zentao.test');
     const transport = spyOn(client, 'request').mockResolvedValue({ status: 'success' });
     setGlobalOptions({ version: '22.5', client });
@@ -65,8 +73,23 @@ describe('builtin requirement review hooks', () => {
         id: 7, productID: 1, title: 'No review needed', ...(reviewer === undefined ? {} : { reviewer }),
       });
       const body = transport.mock.calls.at(-1)![1]!.body;
-      expect(body).toMatchObject({ title: 'No review needed', needNotReview: '1' });
-      expect(body).not.toHaveProperty('status');
+      expect(body).toMatchObject({ title: 'No review needed', needNotReview: '1', status: 'active' });
+    }
+  });
+
+  test.each(actions)('%s/%s preserves explicit statuses and data precedence when review is skipped', async (moduleName, actionName) => {
+    const client = new ZentaoClient('http://zentao.test');
+    const transport = spyOn(client, 'request').mockResolvedValue({ status: 'success' });
+    setGlobalOptions({ version: '22.5', client });
+
+    for (const status of ['draft', 'closed']) {
+      for (const params of [{ status }, { status: 'ignored', data: { status } }, { status: 'ignored', data: JSON.stringify({ status }) }]) {
+        await request(`${moduleName}/${actionName}`, {
+          id: 7, productID: 1, title: 'Keep this status', reviewer: [], ...params,
+        });
+        const body = transport.mock.calls.at(-1)![1]!.body;
+        expect(body).toMatchObject({ title: 'Keep this status', needNotReview: '1', status });
+      }
     }
   });
 
@@ -77,7 +100,7 @@ describe('builtin requirement review hooks', () => {
     const data = Object.freeze({ title: 'Keep this title', reviewer: [], needNotReview: '0' });
 
     await request('requirement/change', { id: 7, reviewer: ['admin'], data });
-    expect(transport.mock.calls[0][1]!.body).toEqual({ ...data, needNotReview: '1' });
+    expect(transport.mock.calls[0][1]!.body).toEqual({ ...data, needNotReview: '1', status: 'active' });
     expect(data.needNotReview).toBe('0');
 
     const jsonData = { title: 'Review this title', reviewer: ['admin'], status: 'draft' };
@@ -141,9 +164,10 @@ describe('ModuleAction.beforeRequest', () => {
         request: custom ? customRequest : undefined,
       }],
     });
-    setGlobalOptions({ version: '22.5', client: defaultClient, timeout: 8000, insecure: true });
+    setGlobalOptions({ version: '22.5', client: defaultClient, timeout: 8000, insecure: true, actionAssistant: 'Global' });
     const options = Object.freeze({
       client, timeout: 0, insecure: false, pick: ['name'], raw: false,
+      actionAssistant: Object.freeze({ name: 'AI', info: 'zentao ipd_5.0' }),
       convertSingle: record => ({ ...record, name: `${record.name}!` }),
     } satisfies RequestOptions);
 
@@ -163,11 +187,13 @@ describe('ModuleAction.beforeRequest', () => {
       expect(info.client).toBe(client);
       expect(info.timeout).toBe(0);
       expect(info.insecure).toBe(false);
+      expect(info.actionAssistant).toBe(options.actionAssistant);
       expect(info.options).toBe(options);
       expect(transport).not.toHaveBeenCalled();
     } else {
       expect(transport).toHaveBeenCalledWith('/hooked/8/save', {
         method: 'PUT', query: { language: 'en' }, body: { count: 3 }, timeout: 0, insecure: false,
+        actionAssistant: options.actionAssistant,
       });
       expect(customRequest).not.toHaveBeenCalled();
     }
@@ -266,6 +292,20 @@ describe('ModuleAction.beforeRequest', () => {
     expect(beforeRequest).toHaveBeenCalledTimes(1);
     expect(customRequest).not.toHaveBeenCalled();
     expect(transport).not.toHaveBeenCalled();
+  });
+
+  test('dispatches the action selected before asynchronous version resolution', async () => {
+    const client = new ZentaoClient('http://zentao.test');
+    const transport = spyOn(client, 'request').mockResolvedValue({ products: [] });
+    setGlobalOptions({ client, version: '23.0' });
+
+    const inFlight = request('product/ls');
+    extendModuleAction('product', 'list', { path: '/future-products', minVersion: ['99.0'] });
+
+    await inFlight;
+    expect(transport.mock.calls.map(([path]) => path)).toEqual(['/products']);
+    await expect(request('product/ls')).rejects.toMatchObject({ code: 'E_UNSUPPORTED_ZENTAO_VERSION' });
+    expect(transport).toHaveBeenCalledTimes(1);
   });
 
   test('runs after version checks and required parameter validation', async () => {

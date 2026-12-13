@@ -4,6 +4,7 @@ import {
   ZentaoClient,
   defineModuleActions,
   defineModules,
+  exportRegistry,
   extendModuleAction,
   getModule,
   getModuleAction,
@@ -72,6 +73,7 @@ afterEach(() => {
     limit: undefined,
     timeout: undefined,
     insecure: undefined,
+    actionAssistant: undefined,
     throwOnFail: undefined,
     autoFill: undefined,
   });
@@ -168,13 +170,17 @@ describe('module registry', () => {
     }
   });
 
-  test('defines resultGetter for every generated GET action', () => {
+  test('defines a result getter for every builtin GET action', () => {
     for (const moduleName of getModuleNames()) {
       const module = getModule(moduleName)!;
       for (const action of module.actions) {
         if (action.method?.toLowerCase() !== 'get') continue;
-        expect(action.resultGetter, `${moduleName}/${action.name}`).toBeDefined();
-        expect(action.resultGetter!.length, `${moduleName}/${action.name}`).toBeGreaterThan(0);
+        const getter = action.resultGetter;
+        if (typeof getter === 'function') continue;
+        const paths = typeof getter === 'string' ? [getter] : Object.values(getter ?? {});
+        const name = `${moduleName}/${action.name}`;
+        expect(paths.length, name).toBeGreaterThan(0);
+        for (const path of paths) expect(path.trim().length, name).toBeGreaterThan(0);
       }
     }
   });
@@ -185,7 +191,7 @@ describe('module registry', () => {
     expect(getModuleAction('execution', 'executionMembers')!.pagerGetter).toBeUndefined();
   });
 
-  test('getObjectProps returns Chinese labels for OpenAPI object modules', () => {
+  test('getObjectProps returns labeled property definitions for OpenAPI object modules', () => {
     const objectModules = [
       'user', 'program', 'product', 'project', 'execution', 'productplan',
       'story', 'epic', 'requirement', 'bug', 'testcase', 'task',
@@ -196,24 +202,39 @@ describe('module registry', () => {
       const props = getObjectProps(name);
       expect(props, name).toBeDefined();
       expect(Object.keys(props).length, name).toBeGreaterThan(0);
-      for (const [field, label] of Object.entries(props)) {
-        expect(label.length, `${name}.${field}`).toBeGreaterThan(0);
+      for (const [field, prop] of Object.entries(props)) {
+        const path = `${name}.${field}`;
+        expect(prop.label.length, path).toBeGreaterThan(0);
+        expect(prop.type, path).toBeDefined();
+        expect([1, 2, 3], path).toContain(prop.visibility ?? 0);
+        if (prop.type === 'enum') expect(prop.enumValues?.length, path).toBeGreaterThan(0);
       }
     }
-    expect(getObjectProps('product').projects).toBe('关联项目数');
-    expect(getObjectProps('project').teamMembers).toBe('团队成员');
-    expect(getObjectProps('execution').projectName).toBe('所属项目');
-    expect(getObjectProps('issue').title).toBe('问题名称');
-    expect(getObjectProps('issue').objectID).toBe('关联对象');
-    expect(getObjectProps('issue').approvedDate).toBe('审批日期');
-    expect(getObjectProps('risk').name).toBe('风险名称');
-    expect(getObjectProps('meeting').name).toBe('会议名称');
-    expect(getObjectProps('doc').title).toBe('文档标题');
-    expect(getObjectProps('doc').objects).toBe('所属对象');
-    expect(getObjectProps('doc').order).toBe('排序');
-    expect(getObjectProps('todo').name).toBe('待办名称');
-    expect(getObjectProps('workflow').name).toBe('工作流名');
-    expect(getObjectProps('my').todo).toBe('我的待办');
+    expect(getObjectProps('product').projects).toMatchObject({ label: '关联项目数', type: 'number' });
+    expect(getObjectProps('user').account.visibility).toBe(1);
+    expect(getObjectProps('user').resetToken.visibility).toBe(3);
+    expect(getObjectProps('file').size.type).toBe('number');
+    expect(getObjectProps('task').estimate.type).toBe('number');
+    expect(getObjectProps('task').team.type).toBe('any');
+    expect(getObjectProps('execution').projectInfo.type).toBe('object');
+    expect(getObjectProps('testcase').steps.type).toBe('array');
+    expect(getObjectProps('testcase').needconfirm.enumValues).toEqual([false, true]);
+    expect(getObjectProps('doc').draft.objectProps?.version.type).toBe('number');
+    expect(getObjectProps('doc').content.textType).toBe('html');
+    expect(getObjectProps('project').teamMembers.label).toBe('团队成员');
+    expect(getObjectProps('execution').projectName.label).toBe('所属项目');
+    expect(getObjectProps('issue').title.label).toBe('问题名称');
+    expect(getObjectProps('issue').objectID.label).toBe('关联对象');
+    expect(getObjectProps('issue').approvedDate.label).toBe('审批日期');
+    expect(getObjectProps('risk').name.label).toBe('风险名称');
+    expect(getObjectProps('meeting').name.label).toBe('会议名称');
+    expect(getObjectProps('doc').title.label).toBe('文档标题');
+    expect(getObjectProps('doc').objects.label).toBe('所属对象');
+    expect(getObjectProps('doc').order.label).toBe('排序');
+    expect(getObjectProps('todo').name.label).toBe('待办名称');
+    expect(getObjectProps('workflow').name.label).toBe('工作流名');
+    expect(getObjectProps('my').todo.label).toBe('我的待办');
+    expect(getObjectProps('bug').steps).toEqual({ label: '重现步骤', type: 'text', textType: 'html', visibility: 2 });
   });
 
   test('classifies OpenAPI brace-style detail paths as get', () => {
@@ -244,6 +265,40 @@ describe('module registry', () => {
       { value: 'booked', label: '我预约的' },
       { value: 'participate', label: '我参加的（全部）' },
     ]);
+  });
+
+  test('a failed module batch leaves lookup, enumeration and later writes consistent', () => {
+    const names = getModuleNames();
+    const product = getModule('product')!;
+    expect(() => defineModules([
+      { name: 'Product', display: 'partial edit', actions: [] },
+      { name: 'pending', actions: [] },
+      { name: 'invalid', actions: [{ name: 'get', type: 'get', path: '/', minVersion: [] }] },
+    ])).toThrow(expect.objectContaining({ code: 'E_INVALID_ACTION_DEFINITION' }));
+
+    expect(getModule('product')).toBe(product);
+    expect(getModule('pending')).toBeUndefined();
+    expect(getModuleNames()).toEqual(names);
+    defineModules({ name: 'later', actions: [] });
+    const exported = exportRegistry({ raw: true, jsonSafe: false });
+    expect(exported.product).toBe(product);
+    expect(exported.pending).toBeUndefined();
+  });
+
+  test('repeated module keys in a batch merge in order and keep untouched actions', () => {
+    const original = getModuleAction('product', 'get');
+    const extra: ModuleAction = { name: 'extra', type: 'get', path: '/first', minVersion: ['22.0'] };
+    defineModules([
+      { name: 'First', actions: [extra] },
+      { name: 'Second', actions: [] },
+      { name: 'FIRST', actions: [{ ...extra, name: 'EXTRA', path: '/last' }] },
+      { name: 'Product', actions: [extra] },
+    ]);
+
+    expect(getModuleNames().slice(-2)).toEqual(['FIRST', 'Second']);
+    expect(getModule('first')?.actions.map(action => action.path)).toEqual(['/last']);
+    expect(getModuleAction('Product', 'get')).toBe(original);
+    expect(getModuleAction('product', 'extra')).not.toBe(extra);
   });
 
   test('defineModules merges same-name generated modules by default', () => {
@@ -591,6 +646,28 @@ describe('extendModuleAction', () => {
 });
 
 describe('builtin overrides (override.ts)', () => {
+  test.each([
+    { dailyWorkHours: 8, effortUnit: 'day' },
+    { dailyWorkHours: 7.5, effortUnit: 'hour' },
+  ])('setting/workHours returns the configured values for %p', async settings => {
+    const raw = { ...settings, status: 'success' };
+    const server = createMockServer(req => {
+      const url = new URL(req.url);
+      expect([req.method, url.pathname, url.search]).toEqual(['GET', '/api.php/v2/settings/workhours', '']);
+      return Response.json(raw);
+    });
+    try {
+      setGlobalOptions({ version: 'ipd6.0', client: new ZentaoClient(server.url.href) });
+      const response = await request('setting/workHours');
+      expect(response.status).toBe('success');
+      expect(response.data).toEqual(settings);
+      expect(response.resultObjectType).toBeUndefined();
+      expect(await request('setting/workHours', {}, { raw: true })).toEqual(raw);
+    } finally {
+      server.stop(true);
+    }
+  });
+
   test('execution/create adds products to required fields', () => {
     const required = getModuleAction('execution', 'create')!.requestBody?.schema?.required;
     expect(Array.isArray(required)).toBe(true);
@@ -720,6 +797,7 @@ describe('high-level request', () => {
 
     await expect(request('product', { page: 2 }, { sort: 'id:desc', pick: ['id'] })).resolves.toEqual({
       status: 'success',
+      resultObjectType: 'product',
       data: [{ id: 2 }],
       pager: { total: 5, page: 2, recPerPage: 2 },
     });
@@ -814,6 +892,7 @@ describe('high-level request', () => {
       expect(new URL(receivedUrl).searchParams.get('recPerPage')).toBe('50');
       expect(response).toEqual({
         status: 'success',
+        resultObjectType: 'product',
         data: [{ id: 1 }, { id: 2 }],
         pager: { total: 2, page: 1, recPerPage: 50 },
       });
@@ -1034,14 +1113,17 @@ describe('high-level request', () => {
 
       await expect(request('doc/7', {}, { client })).resolves.toEqual({
         status: 'success',
+        resultObjectType: 'doc',
         data: expected,
       });
       await expect(request('doc/7', {}, { client, pick: [] })).resolves.toEqual({
         status: 'success',
+        resultObjectType: 'doc',
         data: expected,
       });
       await expect(request('doc/7', {}, { client, pick: ['rawContent'] })).resolves.toEqual({
         status: 'success',
+        resultObjectType: 'doc',
         data: { rawContent },
       });
     } finally {
@@ -1067,6 +1149,7 @@ describe('high-level request', () => {
 
       await expect(request('doc/8', {}, { client })).resolves.toEqual({
         status: 'success',
+        resultObjectType: 'doc',
         data: {
           id: 8,
           content: '<p>HTML body</p>',
@@ -1198,7 +1281,9 @@ describe('high-level request', () => {
   test('autoFill fills omitted update fields from the current object before PUT', async () => {
     let getCalled = false;
     let putBody: Record<string, unknown> | undefined;
+    const assistants: Array<string | null> = [];
     const server = createMockServer(async (req) => {
+      assistants.push(req.headers.get('ZenTao-Action-Assistant'));
       if (req.method === 'GET') {
         getCalled = true;
         return Response.json({
@@ -1226,11 +1311,12 @@ describe('high-level request', () => {
 
     try {
       const client = new ZentaoClient({ baseUrl: server.url.toString() });
-      setGlobalOptions({ client });
+      setGlobalOptions({ client, actionAssistant: 'Global' });
 
-      await request('bug/update', { id: 7, title: 'new title' }, { autoFill: true });
+      await request('bug/update', { id: 7, title: 'new title' }, { autoFill: true, actionAssistant: { name: 'AI', info: 'update' } });
 
       expect(getCalled).toBe(true);
+      expect(assistants).toEqual(['AI <update>', 'AI <update>']);
       // 用户显式传入的 title 保留，其余字段用现值补齐。
       expect(putBody).toEqual({
         title: 'new title',

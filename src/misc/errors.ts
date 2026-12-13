@@ -1,3 +1,5 @@
+import type { WriteOutcome } from '../types/response.js';
+
 /**
  * SDK 已知错误码到默认消息的映射表。
  *
@@ -31,11 +33,16 @@ export const ERRORS = {
   E_INVALID_PARAM: 'Invalid value for parameter {param}: {value}',
   E_INVALID_REQUEST_NAME: 'Request name must use the form "moduleName", "moduleName/methodName", or "moduleName/<objectID>".',
   E_API_FAILED: 'ZenTao API returned failure: {message}',
+  E_PAGINATION_INCOMPLETE: 'Incomplete pagination for {action} at page {page}: {reason}',
   E_UPLOAD_PATH_UNSUPPORTED: 'Local file paths are not supported in browser runtimes. Pass a File or Blob instead.',
   E_UPLOAD_FILE_NOT_FOUND: 'Upload file not found: {path}',
   E_UPLOAD_FILE_READ_FAILED: 'Failed to read upload file: {path}',
   E_UPLOAD_FILE_TOO_LARGE: 'Upload file is {size} bytes and exceeds the {limit} byte limit.',
   E_INVALID_UPLOAD_SOURCE: 'Invalid upload source for field: {field}',
+  E_FILE_RESOLVE_FAILED: 'Failed to resolve HTML file reference: {path}',
+  E_FILE_SAVE_UNCONFIRMED: 'The server did not confirm the object save for this upload batch.',
+  E_FILE_SESSION_CHANGED: 'The client login changed during the image upload batch.',
+  E_FILE_UPLOAD_FAILED: 'The file upload response does not contain a valid file ID.',
 } as const;
 
 /** SDK 已知错误码，对应 {@link ERRORS} 的 key。 */
@@ -49,6 +56,14 @@ export function isZentaoConfigFetchError(error: unknown): boolean {
   );
 }
 
+/** @internal Normalize transport failures, including failures while consuming a response body. */
+export function asTransportError(error: unknown, signal?: AbortSignal, timedOut = false): ZentaoError {
+  if (signal?.aborted) return new ZentaoError(timedOut ? 'E_TIMEOUT' : 'E_ABORTED', undefined, error);
+  if (error instanceof ZentaoError) return error;
+  if (error instanceof DOMException && error.name === 'AbortError') return new ZentaoError('E_ABORTED', undefined, error);
+  return new ZentaoError('E_NETWORK_ERROR', { message: (error as Error | null)?.message ?? String(error) }, error);
+}
+
 /**
  * SDK 统一错误类型。
  *
@@ -59,8 +74,12 @@ export function isZentaoConfigFetchError(error: unknown): boolean {
 export class ZentaoError extends Error {
   /** 错误码，对应 {@link ERRORS} 的 key；用于稳定地区分错误类型。 */
   readonly code: ErrorCode;
+  /** Template values, kept separate from message text and raw diagnostics. */
+  declare readonly params: Readonly<Record<string, string | number>>;
   /** 附加上下文，例如 HTTP 响应详情、原始异常或失败的禅道响应原文。 */
   readonly details?: unknown;
+  /** 高阶对象写请求失败时的写入判定，错误码和 details 保留其原有含义。 */
+  declare readonly writeOutcome?: WriteOutcome;
 
   /**
    * 构造 SDK 错误实例。
@@ -77,6 +96,7 @@ export class ZentaoError extends Error {
       }
     }
     super(message);
+    Object.defineProperty(this, 'params', { value: Object.freeze({ ...replacements }), enumerable: false });
     this.name = 'ZentaoError';
     this.code = code;
     this.details = details;

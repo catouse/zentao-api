@@ -71,6 +71,65 @@ await request('product/list', {}, { skipVersionCheckOnConfigError: true });
 
 跳过选项不忽略版本不匹配、版本格式错误、取消或 profile 存储错误；直接调用 `getZentaoConfig()` 始终返回配置或抛错。
 
+## 生成与解析页面链接
+
+`createLink()` 和 `parseLink()` 显式接收 profile，同步使用 `server` 与 `serverConfig`，适用于 Node 和浏览器。它们只处理链接字符串，不读取 profile 存储或请求服务器。
+
+```ts
+import { createLink, getProfile, parseLink } from 'zentao-api';
+
+const profile = await getProfile();
+if (!profile) throw new Error('请先保存禅道 profile');
+
+const options = { moduleName: 'bug', methodName: 'view', vars: 'bugID=7' };
+const url = createLink(profile, options); // 默认返回完整网址。
+const path = createLink(profile, { ...options, relative: true }); // 返回以 / 开头的站内路径。
+const link = parseLink(profile, url);
+console.log(link.moduleName, link.methodName, link.vars);
+
+// 同时处理不同路由形式的链接时，可自动识别。
+const parsed = parseLink(profile, path, { requestType: 'auto' });
+```
+
+可通过全局选项设置 `createLink()` 的链接形式。优先级为单次 `relative` > 全局 `relative` > `false`（完整网址）；显式 `false` 可以覆盖全局 `true`。
+
+```ts
+import { setGlobalOptions } from 'zentao-api';
+
+setGlobalOptions({ relative: true });
+createLink(profile, options); // 站内路径。
+createLink(profile, { ...options, relative: false }); // 本次返回完整网址。
+setGlobalOptions({ relative: undefined }); // 清除全局默认值。
+```
+
+支持 `GET`、`PATH_INFO`、`PATH_INFO2` 三种模式。例如站点为 `https://zentao.example.com/zentao`、使用默认分隔符和参数名时，上述 Bug 链接分别为：
+
+| 模式 | 站内路径 |
+| --- | --- |
+| `GET` | `/zentao/index.php?m=bug&f=view&bugID=7` |
+| `PATH_INFO` | `/zentao/bug-view-7.html` |
+| `PATH_INFO2` | `/zentao/index.php/bug-view-7.html` |
+
+路由信息来自 `serverConfig`，客户端偏好 `config` 不参与链接处理。创建时必须提供有效 `requestType`；GET 模式需要 `moduleVar`、`methodVar`、`viewVar`，路径模式需要 `requestFix`（支持 `-`、`/` 等自定义分隔符）。解析默认采用配置模式，显式 `requestType` 可以覆盖；`auto` 还需要 `moduleVar`、`methodVar` 来识别 GET 查询参数。自动识别优先采用入口和路径路由，附加的 `m/f` 查询参数不会覆盖已有路径；站点根路径可通过这些查询参数识别 GET。缺少字段抛出 `E_MISSING_PARAM`，不支持的模式抛出 `E_INVALID_PARAM`。
+
+配置接口通常不提供 `webRoot`、`router`、`defaultView`：辅助方法默认从 `server` 推导根路径，使用该目录下的 `index.php` 入口及 `html` 视图。显式提供这些配置时优先使用配置值；可选 `instCode` 会追加为实例目录，并避免重复添加已有后缀。`webRoot` 和 `router` 必须是同源且不带查询参数、锚点的路径。缺失服务器配置时，可由调用方先通过 `client.getZentaoConfig()` 获取，再放入传入对象的 `serverConfig`；链接处理本身无需账号或 Token。
+
+方法参数 `vars` 支持 `'bugID=7&from=list'`、`['bugID=7', 'from=list']`、`[['bugID', '7'], ['from', 'list']]`。路径模式只使用各项的值，顺序对应页面方法参数。`params` 始终追加为查询参数，`$` 开头的键被跳过；`viewType` 指定视图，`hash` 指定锚点。
+
+```ts
+const url = createLink(profile, {
+  moduleName: 'search',
+  methodName: 'index',
+  vars: [['word', encodeURIComponent('中文 & +')]],
+  params: { onlybody: 'yes', tid: 'tab1' },
+  hash: 'results',
+});
+```
+
+参数名和值由调用方按需编码，创建时保留已有 `%xx`，不二次编码。解析时，GET 查询值按查询字符串规则解码（`+` 表示空格），重复键以逗号合并；路径变量保持原编码，参数名为空，并映射到 `params.$1`、`params.$2` 等。保留路径值的约定与原页面 helper 一致。
+
+相对输入以当前 profile 的页面根路径为基准。同源安装目录及显式配置的 `router` 入口属于内部链接，入口位于安装目录外时仍可正确解析；入口的相邻文件或目录不会因此被视为内部路径。其他 origin、上述路径之外及非 HTTP(S) 链接返回 `{ external: true, url }`；空输入返回 `{ url }`。内部结果包含模块、方法、视图、变量、查询参数、hash、`tid`、`isOnlyBody` 和实际路由模式；GET 的 `vars` 排除路由参数、`onlybody` 与 `tid`。辅助方法不会修改输入对象或数组。
+
 ## 管理 profile
 
 Profile 的 `config` 同时保存 SDK 和上层应用的偏好：
@@ -147,6 +206,33 @@ setGlobalOptions({ throwOnFail: true });
 
 启用后失败响应会抛出 `ZentaoError`，错误码为 `E_API_FAILED`，原始归一化响应通过 `error.details` 暴露。
 
+## 判断对象是否已写入
+
+高阶 `request()` 的对象写操作在归一化响应或 SDK 抛出的 `ZentaoError` 上提供 `writeOutcome`。例如，同一个 `E_NETWORK_ERROR` 在更新前的 `autoFill` 预读失败时是 `not-sent`，在创建请求发出后断线时是 `unknown`。
+
+| `writeOutcome` | 含义 |
+| --- | --- |
+| `not-sent` | 目标对象的写请求尚未发起。版本检查、预读或附件准备可能已经执行。 |
+| `rejected` | 服务端明确拒绝写入，例如返回表单校验失败或 HTTP 403。 |
+| `unknown` | 写入结果待确认。例如提交后断线、HTTP 408 或 5xx、回执格式无法识别。重试前先回读对象。 |
+| `confirmed` | 收到成功标记或可识别的对象 ID。 |
+
+使用 `raw: true` 时，SDK 直接返回动作收到的原始回执，通过单次请求的 `onWriteOutcome` 通知判定。自定义 `beforeRequest` 或 `request` 回调抛错时，也可从此通知取得写入判定。
+
+SDK 默认原样传递自定义回调抛出的异常。自定义 `request` 需要附加附件批次或警告时，SDK 为本次请求创建独立的异常。`error.details` 包含本次的 `uid`、`fileIDs` 和 `fileWarnings`，`error.cause` 指向回调抛出的原异常。
+
+```ts
+const receipt = await request('bug/create', params, {
+  client,
+  raw: true,
+  onWriteOutcome(outcome) {
+    console.log(outcome);
+  },
+});
+```
+
+通知只针对本次目标对象写入，在请求结束时执行一次。带附件批次的保存收到无法确认的回执时，SDK 保留已上传的文件。普通模式抛出 `E_FILE_SAVE_UNCONFIRMED`，raw 模式返回收到的回执，两者的写入判定都是 `unknown`。[附件失败恢复](./examples.md#失败与恢复)
+
 ## 常见错误码
 
 | 错误码 | 说明 |
@@ -166,3 +252,4 @@ setGlobalOptions({ throwOnFail: true });
 | `E_MISSING_PARAM` | 缺少必填路径参数或请求体字段。 |
 | `E_INVALID_PARAM` | 参数值不合法，例如布尔字段传入了无法识别的取值。 |
 | `E_API_FAILED` | 启用 `throwOnFail` 时禅道返回 `{ status: "fail" }`。 |
+| `E_PAGINATION_INCOMPLETE` | `iteratePages()` 无法确认列表完整性。错误参数包含动作名、请求页码和原因。 |

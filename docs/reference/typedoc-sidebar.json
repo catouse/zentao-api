@@ -30,6 +30,10 @@
         "link": "/reference/interfaces/ClientRequestOptions.md"
       },
       {
+        "text": "CreateLinkOptions",
+        "link": "/reference/interfaces/CreateLinkOptions.md"
+      },
+      {
         "text": "DataRecordFilter",
         "link": "/reference/interfaces/DataRecordFilter.md"
       },
@@ -50,12 +54,24 @@
         "link": "/reference/interfaces/FileCreateResult.md"
       },
       {
+        "text": "FileHandlingOptions",
+        "link": "/reference/interfaces/FileHandlingOptions.md"
+      },
+      {
+        "text": "FileReference",
+        "link": "/reference/interfaces/FileReference.md"
+      },
+      {
         "text": "FileUploadDataInput",
         "link": "/reference/interfaces/FileUploadDataInput.md"
       },
       {
         "text": "FileUploadPathInput",
         "link": "/reference/interfaces/FileUploadPathInput.md"
+      },
+      {
+        "text": "FileWarning",
+        "link": "/reference/interfaces/FileWarning.md"
       },
       {
         "text": "FromProfileOptions",
@@ -68,6 +84,14 @@
       {
         "text": "GlobalOptions",
         "link": "/reference/interfaces/GlobalOptions.md"
+      },
+      {
+        "text": "ImageFileContent",
+        "link": "/reference/interfaces/ImageFileContent.md"
+      },
+      {
+        "text": "ListPage",
+        "link": "/reference/interfaces/ListPage.md"
       },
       {
         "text": "LoginResponse",
@@ -110,6 +134,14 @@
         "link": "/reference/interfaces/Pager.md"
       },
       {
+        "text": "ParsedFileUrl",
+        "link": "/reference/interfaces/ParsedFileUrl.md"
+      },
+      {
+        "text": "ParseLinkOptions",
+        "link": "/reference/interfaces/ParseLinkOptions.md"
+      },
+      {
         "text": "ProcessListOptions",
         "link": "/reference/interfaces/ProcessListOptions.md"
       },
@@ -130,8 +162,16 @@
         "link": "/reference/interfaces/ServerConfig.md"
       },
       {
+        "text": "WorkHourSettings",
+        "link": "/reference/interfaces/WorkHourSettings.md"
+      },
+      {
         "text": "ZentaoClientOptions",
         "link": "/reference/interfaces/ZentaoClientOptions.md"
+      },
+      {
+        "text": "ZentaoLink",
+        "link": "/reference/interfaces/ZentaoLink.md"
       },
       {
         "text": "ZentaoProfile",
@@ -155,6 +195,10 @@
     "text": "Type Aliases",
     "collapsed": true,
     "items": [
+      {
+        "text": "ActionAssistant",
+        "link": "/reference/type-aliases/ActionAssistant.md"
+      },
       {
         "text": "BuiltinRequestName",
         "link": "/reference/type-aliases/BuiltinRequestName.md"
@@ -184,8 +228,16 @@
         "link": "/reference/type-aliases/ExportedModuleDefinition.md"
       },
       {
+        "text": "FileBindingOptions",
+        "link": "/reference/type-aliases/FileBindingOptions.md"
+      },
+      {
         "text": "FileCreateParams",
         "link": "/reference/type-aliases/FileCreateParams.md"
+      },
+      {
+        "text": "FileResolver",
+        "link": "/reference/type-aliases/FileResolver.md"
       },
       {
         "text": "FileUploadSource",
@@ -196,8 +248,20 @@
         "link": "/reference/type-aliases/HttpMethod.md"
       },
       {
+        "text": "LinkProfile",
+        "link": "/reference/type-aliases/LinkProfile.md"
+      },
+      {
+        "text": "LinkRequestType",
+        "link": "/reference/type-aliases/LinkRequestType.md"
+      },
+      {
         "text": "ListPagerInfo",
         "link": "/reference/type-aliases/ListPagerInfo.md"
+      },
+      {
+        "text": "MarkdownRenderer",
+        "link": "/reference/type-aliases/MarkdownRenderer.md"
       },
       {
         "text": "ModuleActionBeforeRequestCallback",
@@ -236,6 +300,10 @@
         "link": "/reference/type-aliases/ModuleActionResultFieldMap.md"
       },
       {
+        "text": "ModuleActionResultObjectType",
+        "link": "/reference/type-aliases/ModuleActionResultObjectType.md"
+      },
+      {
         "text": "ModuleActionResultType",
         "link": "/reference/type-aliases/ModuleActionResultType.md"
       },
@@ -246,6 +314,10 @@
       {
         "text": "ModuleName",
         "link": "/reference/type-aliases/ModuleName.md"
+      },
+      {
+        "text": "ObjectProp",
+        "link": "/reference/type-aliases/ObjectProp.md"
       },
       {
         "text": "RequestParamsFor",
@@ -260,12 +332,20 @@
         "link": "/reference/type-aliases/RequestResultFor.md"
       },
       {
+        "text": "ResolvedFile",
+        "link": "/reference/type-aliases/ResolvedFile.md"
+      },
+      {
         "text": "SortExpr",
         "link": "/reference/type-aliases/SortExpr.md"
       },
       {
         "text": "SortFn",
         "link": "/reference/type-aliases/SortFn.md"
+      },
+      {
+        "text": "WriteOutcome",
+        "link": "/reference/type-aliases/WriteOutcome.md"
       }
     ]
   },
@@ -300,6 +380,10 @@
         "link": "/reference/functions/addProfile.md"
       },
       {
+        "text": "createLink",
+        "link": "/reference/functions/createLink.md"
+      },
+      {
         "text": "defineModuleActions",
         "link": "/reference/functions/defineModuleActions.md"
       },
@@ -318,6 +402,14 @@
       {
         "text": "extendModuleAction",
         "link": "/reference/functions/extendModuleAction.md"
+      },
+      {
+        "text": "extractFileIdFromUrl",
+        "link": "/reference/functions/extractFileIdFromUrl.md"
+      },
+      {
+        "text": "extractFileIdsFromHtml",
+        "link": "/reference/functions/extractFileIdsFromHtml.md"
       },
       {
         "text": "filterData",
@@ -364,6 +456,18 @@
         "link": "/reference/functions/isModuleName.md"
       },
       {
+        "text": "iteratePages",
+        "link": "/reference/functions/iteratePages.md"
+      },
+      {
+        "text": "parseFileUrl",
+        "link": "/reference/functions/parseFileUrl.md"
+      },
+      {
+        "text": "parseLink",
+        "link": "/reference/functions/parseLink.md"
+      },
+      {
         "text": "pickFields",
         "link": "/reference/functions/pickFields.md"
       },
@@ -374,6 +478,10 @@
       {
         "text": "processData",
         "link": "/reference/functions/processData.md"
+      },
+      {
+        "text": "readImageFile",
+        "link": "/reference/functions/readImageFile.md"
       },
       {
         "text": "request",
@@ -390,6 +498,10 @@
       {
         "text": "sortData",
         "link": "/reference/functions/sortData.md"
+      },
+      {
+        "text": "supportsFileBinding",
+        "link": "/reference/functions/supportsFileBinding.md"
       },
       {
         "text": "switchProfile",

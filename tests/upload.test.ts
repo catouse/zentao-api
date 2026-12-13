@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import {
   ZentaoClient,
   defineModules,
+  exportRegistry,
   getModuleAction,
+  getModuleActionParams,
   request,
   setGlobalOptions,
   type FileCreateResult,
@@ -31,6 +33,129 @@ describe('high-level file uploads', () => {
     expect(properties.file.format).toBe('binary');
   });
 
+  test('keeps file association fields optional after a registry reset', () => {
+    resetModuleDefinitions();
+    const params = getModuleActionParams('file', 'create', { roles: ['body'] });
+    for (const name of ['objectType', 'objectID', 'extra']) {
+      expect(params).toContainEqual(expect.objectContaining({ name, required: false }));
+    }
+    expect(params.filter(param => param.required).map(param => param.name)).toEqual(['file']);
+    expect(getModuleActionParams('file', 'update', { roles: ['body'] })
+      .filter(param => param.required).map(param => param.name)).toEqual(['fileName']);
+    expect(getModuleActionParams('file', 'update', { roles: ['body'] }).map(param => param.name)).toEqual(['fileName']);
+    expect(getModuleActionParams('file', 'update', { roles: ['body'] }).some(param => param.name === 'extra')).toBe(false);
+    expect(exportRegistry().file.actions.find(action => action.name === 'create')?.bodyParams)
+      .toContainEqual(expect.objectContaining({ name: 'extra', type: 'string', required: false, defaultValue: 'editor' }));
+  });
+
+  test('removes file/link from built-in lookup, reset, export and dispatch', async () => {
+    for (const reset of [false, true]) {
+      if (reset) resetModuleDefinitions();
+      expect(getModuleAction('file', 'link')).toBeUndefined();
+      expect(exportRegistry().file.actions.some(action => action.name === 'link')).toBe(false);
+      expect(getModuleActionParams('file', 'create', { roles: ['query'] }))
+        .toContainEqual(expect.objectContaining({ name: 'uid', type: 'string', required: false }));
+    }
+    const client = new ZentaoClient('https://zentao.test');
+    await expect(request('file/link', {}, { client })).rejects.toMatchObject({ code: 'E_INVALID_ACTION' });
+  });
+
+  test('uploads with a uid in the query at each supported edition boundary', async () => {
+    const requests: string[] = [];
+    const server = createMockServer(async req => {
+      const url = new URL(req.url);
+      requests.push(url.pathname);
+      expect(req.method).toBe('POST');
+      expect(url.pathname).toBe('/api.php/v2/files');
+      expect(url.searchParams.get('uid')).toBe('manual-batch');
+      expect(url.searchParams.get('extra')).toBe('');
+      const form = await req.formData();
+      expect([...form.keys()]).toEqual(['file']);
+      return Response.json({ status: 'success', data: { id: 45, url: '/file-read-45.png' } });
+    });
+    try {
+      const client = new ZentaoClient(server.url.href);
+      const params = { file: new Blob(['image']), uid: 'flat', data: { uid: 'manual-batch', extra: '' } };
+      for (const version of ['22.9', 'biz13.9', 'max8.9', 'ipd5.9']) {
+        setGlobalOptions({ version });
+        await expect(request('file/create', params, { client })).rejects.toMatchObject({ code: 'E_UNSUPPORTED_ZENTAO_VERSION' });
+      }
+      expect(requests).toEqual([]);
+      for (const version of ['23.0', 'biz14.0', 'max9.0', 'ipd6.0']) {
+        setGlobalOptions({ version });
+        await expect(request('file/create', params, { client })).resolves.toMatchObject({ status: 'success', data: { id: 45 } });
+      }
+      expect(requests).toHaveLength(4);
+    } finally { server.stop(true); }
+  });
+
+  test('defaults multipart extra to editor and honors explicit values and data precedence', async () => {
+    const forms: FormData[] = [];
+    const server = createMockServer(async req => {
+      expect(req.method).toBe('POST');
+      expect(new URL(req.url).pathname).toBe('/api.php/v2/files');
+      expect(new URL(req.url).search).toBe('');
+      forms.push(await req.formData());
+      return Response.json({ status: 'success', id: 46, url: '/file-read-46.png', data: { id: 46, url: '/file-read-46.png' } });
+    });
+    try {
+      const client = new ZentaoClient(server.url.href);
+      const file = new Blob(['image']);
+      for (const [version, params, expected] of [
+        ['22.0', { file }, 'editor'],
+        ['biz13.0', { file }, 'editor'],
+        ['max8.0', { file }, 'editor'],
+        ['ipd5.0', { file }, 'editor'],
+        ['23.0', { file }, 'editor'],
+        ['23.0', { data: { file } }, 'editor'],
+        ['23.0', { file, data: '{}' }, 'editor'],
+        ['23.0', { file, extra: '' }, ''],
+        ['23.0', { file, extra: 'editor' }, 'editor'],
+        ['23.0', { file, extra: 'unknown' }, 'unknown'],
+        ['23.0', { file, extra: 'editor', data: { extra: '' } }, ''],
+        ['23.0', { file, extra: '', data: JSON.stringify({ extra: 'editor' }) }, 'editor'],
+        ['23.0', { data: { file, extra: 'editor' } }, 'editor'],
+      ] as const) {
+        setGlobalOptions({ version });
+        const uploaded = await request('file/create', params, { client });
+        expect(uploaded.data).toEqual({ id: 46, url: '/file-read-46.png' });
+        expect(forms.at(-1)?.get('extra')).toBe(expected);
+        expect(forms.at(-1)?.get('objectType')).toBeNull();
+        expect(forms.at(-1)?.get('objectID')).toBeNull();
+        expect(await (forms.at(-1)?.get('file') as File).text()).toBe('image');
+      }
+      expect(forms).toHaveLength(13);
+    } finally { server.stop(true); }
+  });
+
+  test.each([
+    { label: 'omitted association', params: {}, objectType: null, objectID: null },
+    { label: 'explicit empty association', params: { objectType: '', objectID: 0 }, objectType: '', objectID: '0' },
+  ])('uploads with $label and renames without association fields', async ({ params, objectType, objectID }) => {
+    let receivedForm: FormData | undefined;
+    let receivedUpdate: unknown;
+    const server = createMockServer(async (req) => {
+      if (req.method === 'POST') receivedForm = await req.formData();
+      if (req.method === 'PUT') receivedUpdate = await req.json();
+      return Response.json({ status: 'success', data: { id: 45 } });
+    });
+
+    try {
+      const client = new ZentaoClient(server.url.toString());
+      const uploaded = await request('file/create', { file: new Blob(['unattached']), ...params }, { client });
+      expect(uploaded.data?.id).toBe(45);
+      expect(receivedForm?.get('objectType')).toBe(objectType);
+      expect(receivedForm?.get('objectID')).toBe(objectID);
+      expect(await (receivedForm?.get('file') as File).text()).toBe('unattached');
+
+      const updated = await request('file/update', { id: 45, fileName: 'renamed.txt' }, { client });
+      expect(updated.status).toBe('success');
+      expect(receivedUpdate).toEqual({ fileName: 'renamed.txt' });
+    } finally {
+      server.stop();
+    }
+  });
+
   test('uploads a local path as multipart and normalizes the response', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'zentao-api-upload-'));
     const path = join(dir, 'upload-note.txt');
@@ -39,6 +164,7 @@ describe('high-level file uploads', () => {
 
     let receivedContentType = '';
     let receivedToken = '';
+    let receivedAssistant: string | null = null;
     let receivedObjectType: FormDataEntryValue | null = null;
     let receivedObjectID: FormDataEntryValue | null = null;
     let receivedFilename = '';
@@ -47,6 +173,7 @@ describe('high-level file uploads', () => {
     const server = createMockServer(async (req) => {
       receivedContentType = req.headers.get('Content-Type') ?? '';
       receivedToken = req.headers.get('Token') ?? '';
+      receivedAssistant = req.headers.get('ZenTao-Action-Assistant');
       const form = await req.formData();
       receivedObjectType = form.get('objectType');
       receivedObjectID = form.get('objectID');
@@ -70,13 +197,15 @@ describe('high-level file uploads', () => {
         file: path,
         objectType: 'story',
         objectID: 7,
-      }, { client });
+      }, { client, actionAssistant: { name: 'AI', info: 'upload' } });
       const data: FileCreateResult | undefined = response.data;
 
       expect(response.status).toBe('success');
+      expect(response.writeOutcome).toBe('confirmed');
       expect(data).toEqual({ id: 42, url: '/file-read-42.txt' });
       expect(receivedContentType).toContain('multipart/form-data; boundary=');
       expect(receivedToken).toBe('upload-token');
+      expect(receivedAssistant ?? '').toBe('AI <upload>');
       expect(String(receivedObjectType)).toBe('story');
       expect(String(receivedObjectID)).toBe('7');
       expect(receivedFilename).toBe('upload-note.txt');
@@ -86,6 +215,25 @@ describe('high-level file uploads', () => {
       server.stop();
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test.each([
+    [7, { id: 7 }],
+    ['7', { id: 7 }],
+    [{ status: 'success', data: 7 }, { id: 7 }],
+    [{ data: '7' }, { id: 7 }],
+    [{ status: 'success', id: '7', data: { url: '/7.png', title: 'image' } }, { id: 7, url: '/7.png', title: 'image' }],
+    [{ status: 'success', url: '/7.png', data: { id: '7' } }, { id: 7, url: '/7.png' }],
+  ] as const)('returns a numeric data.id for the upload receipt %p', async (receipt, expected) => {
+    const server = createMockServer(() => Response.json(receipt));
+    try {
+      const client = new ZentaoClient(server.url.href);
+      const params = { file: new Blob(['sample'], { type: 'image/png' }) };
+      const upload = await request('file/create', params, { client, throwOnFail: true });
+      expect(upload.writeOutcome).toBe('confirmed');
+      expect(upload.data).toEqual(expected);
+      expect(await request('file/create', params, { client, raw: true })).toEqual(receipt);
+    } finally { server.stop(); }
   });
 
   test('accepts in-memory data with an explicit filename and content type', async () => {
