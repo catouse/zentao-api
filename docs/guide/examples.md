@@ -204,6 +204,7 @@ Node.js/Bun 中，高阶 `request()` 可以直接读取本地文件路径并按 
 ```ts
 await request('file/create', {
   file: '/tmp/zentao-api-upload.txt',
+  extra: '',
   objectType: 'story',
   objectID: 1001,
 }, {
@@ -216,6 +217,7 @@ await request('file/create', {
 ```ts
 await request('file/create', {
   file: fileInput.files![0],
+  extra: '',
   objectType: 'bug',
   objectID: 1001,
 });
@@ -232,11 +234,17 @@ await request('file/create', {
 
 `extra` 也可放在 `params.data` 中，优先于平铺参数。省略时默认发送 `'editor'`，普通附件可显式传 `extra: ''`。上传接口的最低版本保持不变；该字段仅用于上传。
 
+当 `extra: ''`、`objectType` 和正整数 `objectID` 同时指定时，SDK 会为每次普通附件上传生成独立的 `uid`，通过上传请求的查询参数传递。即使在同一登录会话中连续给 Bug 上传两个附件，再保存协同文档，这两个附件也不会进入文档保存所用的默认批次。普通附件上传后直接按文件 ID 引用即可。
+
+自动隔离要求禅道支持并保留客户端 `uid`（版本要求见下文）。旧版本或因配置获取失败而跳过版本检查时，普通附件沿用原请求格式。显式传入的 `uid` 优先于自动生成的批次。
+
 `file/update` 用于修改文件名称，要求 `fileID` 和 `fileName`，最低版本为 `22.5 / biz13.5 / max8.5 / ipd5.5`：
 
 ```ts
 await request('file/update', { fileID: 42, fileName: 'report.pdf' });
 ```
+
+同一客户端在一次登录期间会检查显式批次的归属。给不同对象指定相同的 `uid`，或用已占用的批次再次创建对象时，SDK 会在上传新图片和提交对象之前返回 `E_INVALID_PARAM`，写入结果为 `not-sent`。同一对象可以分步上传多张图片。请求未发出或被明确拒绝时会撤销本次占用，结果不明时应先核对原对象。不同客户端或进程各自管理批次，请始终为每个新对象生成唯一的值。
 
 要为同一对象预上传图片，给 `file/create` 传入唯一的 `uid`。随后用同一客户端和 Token 保存对象，在保存参数中传入相同的值。以下 Node.js 示例把预上传的图片显示在 Bug 步骤里。
 
@@ -266,7 +274,7 @@ await client.request('/files', {
 });
 ```
 
-查询附件元数据使用 `file/get`，最低版本为 `22.5 / biz13.5 / max8.5 / ipd5.5`：
+查询附件元数据使用 `file/get`，最低版本为 `22.5 / biz13.5 / max8.5 / ipd5.5`。`fileID` 可以是十进制 ID 或已编码的 GID。纯数字按 ID 处理，`1e03`、`+123` 等 GID 保留原值，由 SDK 编码路径参数。
 
 ```ts
 const attachment = await request('file/get', { fileID: 42 });
@@ -274,7 +282,22 @@ const sameAttachment = await request('file/42');
 // fileID 也接受既有 Base64 编码 gid，按原值传入，由 SDK 编码路径段。
 ```
 
-禅道 `23.0 / biz14.0 / max9.0 / ipd6.0` 起，使用 `file/read` 读取内容：
+禅道 `22.5 / biz14.0 / max9.0 / ipd6.0` 起，可用 `readFile` 一次取得附件元数据和内容。默认的 `data` 是 `ArrayBuffer`。浏览器可选择 `Blob`，需要纯 Base64 文本时选择 `base64`。这三种模式都会将完整内容载入内存。
+
+开源版 22.5～22.7 使用 `GET /files/{fileID}/download`，沿用客户端的 Token，需要附件下载权限。指定 `responseType: 'base64'` 或 `stream: 1` 时，SDK 在本地转换为 Base64。23.0 起使用 `GET /files/{fileID}/read`。两种接口都支持读取 Bug 正文中的本站图片。
+
+```ts
+import { readFile } from 'zentao-api';
+
+const report = await readFile('file:42', { client });
+console.log(report.filename, report.contentType, report.data.byteLength);
+
+const screenshot = await readFile('file-read-42.png', { client });
+const download = await readFile('file-download-42.html', { client, responseType: 'blob' });
+const text = await readFile(42, { client, responseType: 'base64' });
+```
+
+`readFile` 会先检查版本，再用 `file/get` 查询文件名和扩展名。用协同文档图片地址读取时，会核对目标文档的归属，必要时复用传入的 `document.html`。已知数字 ID 且只需内容时可直接调用 `file/read`，省去元数据查询。
 
 ```ts
 const content = await request('file/read', { fileID: 42 });
@@ -289,7 +312,7 @@ console.log(base64.data); // Base64 字符串
 
 `stream` 默认为 `0`，也接受字符串 `"0"`、`"1"`。静态结果类型为 `ArrayBuffer | string`；`raw: true` 直接返回内容。两种模式都完整载入内存，HTTP 错误沿用 `E_HTTP_ERROR`，错误正文保留在 `details.body`。
 
-也可以通过底层客户端选择响应类型；`/files/42` 返回元数据，`/files/42/read` 返回文件内容：
+如果旧版下载接口返回 JSON 消息或登录页，SDK 会抛出 `E_API_FAILED`。使用底层客户端时需自行选择接口和响应类型。以下示例适用于开源版 23.0 及以上：
 
 ```ts
 const bytes = await client.request('/files/42/read', {
@@ -297,7 +320,40 @@ const bytes = await client.request('/files/42/read', {
 });
 ```
 
-大文件需要流式读取时，使用 `responseType: 'response'` 并消费返回的 `response.body`。
+下载大文件时，`readFile` 的 `responseType: 'response'` 保留原始 `Response`，收到响应头后即可逐块读取。`signal` 可取消整个操作，`timeout` 分别作用于每次请求，并持续到下载响应体消费完毕。放弃下载时调用 `response.body?.cancel()`，已经取得 reader 时改用 `reader.cancel()`。
+
+```ts
+const controller = new AbortController();
+const { data: response } = await readFile(42, {
+  client, responseType: 'response', signal: controller.signal, timeout: 120_000,
+});
+if (!response.body) throw new Error('附件响应缺少正文');
+// Bun 可直接将响应流写入本地指定路径。
+await Bun.write('./attachment.zip', response.body);
+```
+
+已知数字 ID 且只需响应流时，也可直接用 `client.request('/files/42/read', { query: { stream: 0 }, responseType: 'response' })`。`stream: 1` 让禅道生成整份 Base64 文本，下载原始字节应使用 `stream: 0`。
+
+## 生成附件读取和下载链接
+
+将附件写到富文本或协同文档时，用 `createFileLink` 生成站点页面地址。它复用客户端的站点配置和 `createLink` 路由规则，支持 GET、PATH_INFO 和 PATH_INFO2。无论生成哪种链接，都会查询元数据、核对附件 ID，并在遇到文档图片时核对归属。生成链接不会下载文件。
+
+```ts
+import { createFileLink } from 'zentao-api';
+
+const src = await createFileLink(298, { client, method: 'read', relative: true });
+// PATH_INFO 站点示例 /pm/file-read-298.png
+const href = await createFileLink('file:312', { client, method: 'download', relative: false });
+// GET 站点示例 https://example.com/pm/index.php?m=file&f=download&fileID=312
+
+// 浏览器中通过 DOM 设置属性，序列化时自动转义查询字符串。
+const a = document.createElement('a');
+a.href = href;
+a.textContent = '下载报告';
+console.log(a.outerHTML);
+```
+
+省略 `method` 时沿用已有链接的方法，数字 ID 和文档图片默认生成读取链接。读取链接采用附件扩展名，无法确定时抛出 `E_API_FAILED`。下载链接使用 `html` 视图。生成的 URL 不含凭据，打开时沿用访问者的禅道权限。站点配置可由客户端缓存。即使已设置全局版本，也需要有效的路由配置。
 
 ## 用 Markdown 写入富文本
 
@@ -319,6 +375,8 @@ await request('story/change', {
 SDK 只将本次 POST / PUT 显式提交的顶层富文本字段传给回调，第二个参数包含 `module`、`action` 和 `field`。`params.data` 支持对象和 JSON 字符串，同名字段优先于平铺参数。空字符串可清空字段，空白和已有 HTML 保留原文。渲染完成后才执行 `autoFill` 预读、`beforeRequest` 和 HTML 图片处理。渲染失败会中止本次写入。
 
 协同文档的 `content` 默认按 Markdown 提交，包括正文里的图片示例。要把它渲染为 HTML，在创建或更新文档时显式传入 `contentType: 'html'`。应用也可以用 `setGlobalOptions({ renderMarkdown })` 配置默认回调，单次传 `renderMarkdown: false` 可关闭。
+
+如果 `doc/get` 从协同编辑器快照生成了 Markdown 预览，预览可能缺少原文中的块或格式。`doc/update` 的 `autoFill` 会跳过这类预览。此时省略 `content` 会在发送 PUT 前抛出 `E_MISSING_PARAM`。需要保留快照并只改标题时，请使用禅道文档编辑器。显式提交 `content` 会替换正文。
 
 <a id="html-富文本文件"></a>
 
@@ -344,7 +402,7 @@ console.log(result.fileWarnings);
 只需解析 URL 时，可从 `zentao-api/url` 导入工具，无需加载 HTTP 客户端或 HTML 解析器。主入口也导出相同的函数。用 `extractFileIdFromUrl` 从图片 `src` 或附件下载链接提取文件 ID。相对路径可直接传入。带域名的 URL 还需传入禅道站点地址（含安装目录），站点或文件路由不匹配时返回 `undefined`。
 
 ```ts
-import { extractFileIdFromUrl, parseFileUrl } from 'zentao-api/url';
+import { extractFileIdFromUrl, parseFileReference, parseFileUrl } from 'zentao-api/url';
 
 extractFileIdFromUrl('/sub-path/file-read-298.png'); // 298
 extractFileIdFromUrl('/sub-path/file-download-298-left.html'); // 298
@@ -355,7 +413,27 @@ extractFileIdFromUrl(
 
 parseFileUrl('/sub-path/file-read-298.WEBP'); // { fileID: 298, method: 'read', extension: 'webp' }
 parseFileUrl('/file-download-298-left.html'); // { fileID: 298, method: 'download' }
+
+parseFileReference('file:298'); // { type: 'file', fileID: 298 }
+parseFileReference('/file-ajaxQuery-Zy1hYmM=-doc-7-YWJj-editor.html');
+// { type: 'documentImage', docID: 7, gid: 'abc' }
 ```
+
+`parseFileReference(source, siteUrl)` 识别数字 ID、`file:ID`、读取与下载链接以及协同文档的图片地址。指定站点时，`/pm/` 下的安装只接受该目录内的路径和链接。解析不发起请求，遇到外站地址、重复的路由参数或无效 GID 时返回 `undefined`。文档图片还需查明归属才能得到数字文件 ID。
+
+用 `resolveFileReference` 取得数字 ID、文件名、推断的 MIME 类型和归属信息。它只查询元数据。解析后的对象视为当前站点的引用，处理外部输入时直接传原始 URL，或在解析时提供 `client.siteUrl`。
+
+```ts
+import { resolveFileReference } from 'zentao-api';
+
+const attachment = await resolveFileReference('file:298', { client });
+console.log(attachment.fileID, attachment.filename, attachment.contentType);
+
+const image = await resolveFileReference('file-ajaxQuery-Zy1hYmM=-doc-7-YWJj-editor.html', { client });
+console.log(image.fileID, image.objectID, image.gid);
+```
+
+同一张图片复制到其他文档后，GID 可能重复。SDK 先用 GID 和文档归属参数查询 `file/get`。服务端可能回退到全局 GID 查询，因此 SDK 会核对返回的文档 ID 和 GID。未匹配时，从目标文档 HTML 中找到同一图片的 `alt`，按文档 ID 和标题查询，再次核对归属。已有 `doc/get` 的 `data` 时，传入 `{ client, document: data }` 可复用其中的 `html`。无法确认归属时抛出 `E_FILE_REFERENCE_MISMATCH`，权限和网络错误直接向上传递。
 
 用 `readImageFile` 读取当前站点的图片，可传 URL、同站点的解析结果或数字 ID。路径带已知图片后缀时直接调用 `file/read`。数字 ID 和无后缀的读取链接先查 `file/get`，以 `extension` 为准，缺省时取 `title` 后缀。查询式链接中的 `t=png` 等视图参数可能是默认值。
 

@@ -1,7 +1,8 @@
 import { ZentaoError } from '../misc/errors.js';
-import { assertSupportedVersion } from '../misc/zentao-version.js';
+import { assertSupportedVersion, parseZentaoVersion, supportsZentaoVersion } from '../misc/zentao-version.js';
 import { getGlobalOptions } from '../misc/global-options.js';
 import type {
+  ClientResponseType,
   DataRecord,
   FileCreateParams,
   FileCreateResult,
@@ -18,13 +19,18 @@ import type { BuiltinActionMeta, BuiltinModuleName } from '../modules/generated.
 import { explicitBodyFieldSource, parseRequestData, resolveActionRequest } from '../modules/resolve.js';
 import { isRecord } from '../utils/object.js';
 import { prepareActionBody } from './prepare-body.js';
-import { HtmlFileRequest, setFileUid } from './html-file-request.js';
+import { claimFileUid, HtmlFileRequest, isolateAttachment, setFileUid } from './html-file-request.js';
 import { renderExplicitMarkdown } from './markdown.js';
 import { assertListPage, setIterationPage, type PageCursor } from './pagination.js';
 import { normalizeResponse, stringifyMessage } from './response.js';
 import { resolveRequestVersion } from './version.js';
+import { captureFileSession } from '../client/index.js';
 import { classifyWriteError, trackWrite, type WriteAttempt } from '../client/write-attempt.js';
 import { classifyWriteReceipt, readFileReceipt } from './write-outcome.js';
+
+interface RequestAttempt extends WriteAttempt {
+  releaseFileBatch?: () => void;
+}
 
 type BuiltinActionName<M extends BuiltinModuleName> = Extract<keyof BuiltinActionMeta[M], string>;
 type BuiltinListRequestName = BuiltinModuleName;
@@ -97,6 +103,66 @@ function splitRequestName(name: string): { moduleName: string; actionName: strin
   };
 }
 
+// 用例详情按步骤返回对象，编辑表单按相同的键分别接收描述、预期和类型。
+function fillTestcaseSteps(
+  params: Record<string, unknown>, data: Record<string, unknown> | undefined, steps: unknown[],
+): void {
+  const rows = steps.map((step, index) => {
+    const desc = isRecord(step) ? step.desc ?? step.step : undefined;
+    if (!isRecord(step) || typeof desc !== 'string') {
+      throw new ZentaoError('E_API_FAILED', { message: 'Invalid testcase step in testcase/get.' });
+    }
+    return { name: String(step.name ?? index + 1), desc, expect: step.expect ?? '', type: step.type ?? 'step' };
+  });
+  const nested = rows.some(row => row.name.includes('.'));
+  // 数字属性会被 JS 提前排序。加前导零保留顺序，禅道按键中点的数量判断层级。
+  const column = (field: 'desc' | 'expect' | 'type') => nested
+    ? Object.fromEntries(rows.map(row => [`0${row.name}`, row[field]]))
+    : rows.map(row => row[field]);
+  const body: Record<string, unknown> = { ...data, steps: column('desc') };
+  for (const [key, field] of [['expects', 'expect'], ['stepType', 'type']] as const) {
+    const source = explicitBodyFieldSource(params, data, key);
+    if (!source) {
+      body[key] = column(field);
+    } else if (nested) {
+      // 只改预期或类型时，也要和补齐的步骤使用同一组键，否则服务端找不到对应值。
+      const raw = source[key];
+      const values = typeof raw === 'string' ? raw.split(',') : raw;
+      if (Array.isArray(values) && values.length) {
+        body[key] = Object.fromEntries(rows.map(({ name }, i) => [`0${name}`, values[i]]));
+      } else if (isRecord(values)) {
+        body[key] = Object.fromEntries(rows.map(({ name }) => [`0${name}`, values[name] ?? values[`0${name}`]]));
+      }
+    }
+  }
+  params.data = typeof params.data === 'string' ? JSON.stringify(body) : body;
+}
+
+// 标签详情按行返回条件和排序。编辑按列提交，显式替换一组时不能混入旧行。
+function fillWorkflowLabel(
+  params: Record<string, unknown>, data: Record<string, unknown> | undefined, current: Record<string, unknown>,
+): void {
+  const supplied = (key: string) => explicitBodyFieldSource(params, data, key);
+  const { params: filters, orderBy } = current;
+  if ((supplied('type')?.type ?? current.type) === 'data' && Array.isArray(filters) && filters.length
+    && !['fields', 'operators', 'values', 'values2'].some(supplied)) {
+    if (!filters.every(row => isRecord(row) && row.field && row.operator)) {
+      throw new ZentaoError('E_API_FAILED', { message: 'Invalid filters in workflow/getLabel.' });
+    }
+    params.fields = filters.map(row => row.field);
+    params.operators = filters.map(row => row.operator);
+    params.values = filters.map(row => row.value);
+    if (filters.some(row => row.operator === 'between')) params.values2 = filters.map(row => row.value2 ?? '');
+  }
+  if (Array.isArray(orderBy) && orderBy.length && !supplied('orderFields') && !supplied('orderTypes')) {
+    if (!orderBy.every(row => isRecord(row) && row.field && row.type)) {
+      throw new ZentaoError('E_API_FAILED', { message: 'Invalid orderBy in workflow/getLabel.' });
+    }
+    params.orderFields = orderBy.map(row => row.field);
+    params.orderTypes = orderBy.map(row => row.type);
+  }
+}
+
 /**
  * 在执行 `update` 动作前，用当前对象的现值填充用户未显式传入的 body 字段。
  *
@@ -119,6 +185,8 @@ async function autoFillUpdateParams(
     (candidate) => candidate.type === 'get' && candidate.path === action.path,
   );
   if (!properties || !getAction) return params;
+  // 22.0–22.3 可以编辑应用，但没有应用详情，保持原有的完整参数提交方式。
+  if (module.name === 'system' && version && !supportsZentaoVersion(parseZentaoVersion(version), getAction.minVersion)) return params;
 
   const current = (await requestInternal(`${module.name}/${getAction.name}`, params, {
     client: options.client,
@@ -131,11 +199,38 @@ async function autoFillUpdateParams(
 
   const data = parseRequestData(params.data);
   const filled: Record<string, unknown> = { ...params };
+  const testcase = module.name === 'testcase' && action.name === 'update';
+  if (module.name === 'workflow' && action.name === 'updateLabel') fillWorkflowLabel(filled, data, current);
   for (const key of Object.keys(properties)) {
     // An upload uid identifies this save and must never be copied from a previous edit.
     if (key === 'uid') continue;
+    if (testcase && (key === 'expects' || key === 'stepType') && explicitBodyFieldSource(params, data, 'steps')) continue;
     if (!explicitBodyFieldSource(params, data, key) && Object.hasOwn(current, key)) {
-      filled[key] = current[key];
+      // doc/get 的 Markdown 预览不能还原协同快照。保留 content 必填校验，避免覆盖原文。
+      if (module.name === 'doc' && action.name === 'update' && key === 'content'
+        && current.contentType === 'doc' && current.rawContent !== current.content) continue;
+      if (testcase && key === 'steps' && Array.isArray(current.steps) && current.steps.some(isRecord)) {
+        fillTestcaseSteps(filled, data, current.steps);
+        continue;
+      }
+      const value = current[key];
+      // 不符合项编辑时服务端默认写入当天。改派时应由服务端记录新的指派时间。
+      if (module.name === 'nc' && action.name === 'update' && key === 'assignedDate') {
+        const source = explicitBodyFieldSource(params, data, 'assignedTo');
+        if (!value || (source && source.assignedTo !== current.assignedTo)) continue;
+      }
+      // 待办详情返回 YYYYMMDD，编辑接口要求 YYYY-MM-DD。
+      if (module.name === 'todo' && action.name === 'update' && key === 'date' && typeof value === 'string') {
+        filled[key] = value.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
+        continue;
+      }
+      // 会议详情把日期和时分秒分开返回，编辑时服务端从 begin 重新计算会议日期。
+      if (module.name === 'meeting' && action.name === 'update' && (key === 'begin' || key === 'end')
+        && current.date && typeof value === 'string' && /^\d{1,2}:\d{2}(:\d{2})?$/.test(value)) {
+        filled[key] = `${current.date} ${value}`;
+      } else {
+        filled[key] = value;
+      }
     }
   }
   return filled;
@@ -189,7 +284,7 @@ export async function request<T = unknown>(
   params: Record<string, unknown> = {},
   options: RequestOptions = {},
 ): Promise<unknown> {
-  const attempt: WriteAttempt = {};
+  const attempt: RequestAttempt = {};
   try {
     return await requestInternal<T>(name, params, options, { attempt });
   } catch (error) {
@@ -201,6 +296,7 @@ export async function request<T = unknown>(
     Object.defineProperty(failure, 'cause', { value: error, configurable: true });
     throw Object.assign(failure, { writeOutcome: attempt.outcome });
   } finally {
+    if (attempt.outcome === 'not-sent' || attempt.outcome === 'rejected') attempt.releaseFileBatch?.();
     if (attempt.outcome && options.onWriteOutcome) {
       try { await options.onWriteOutcome(attempt.outcome); } catch { /* notification only */ }
     }
@@ -230,16 +326,18 @@ export async function* iteratePages<Row = DataRecord>(
   } while (cursor.pageID !== undefined);
 }
 
-/** version 为 undefined 时解析一次，null 表示本次调用已选择跳过版本检查。 */
-async function requestInternal<T = unknown>(
+/** @internal version 为 undefined 时解析一次，null 表示本次调用已选择跳过版本检查。 */
+export async function requestInternal<T = unknown>(
   name: string,
   params: Record<string, unknown>,
   options: RequestOptions,
-  { version, prepareRichText = true, checkSession, attempt, cursor }: {
+  { version, prepareRichText = true, checkSession, attempt, cursor, signal, responseType }: {
     version?: string | null;
+    signal?: AbortSignal;
+    responseType?: ClientResponseType;
     prepareRichText?: boolean;
     checkSession?: () => void;
-    attempt?: WriteAttempt;
+    attempt?: RequestAttempt;
     cursor?: PageCursor;
   },
 ): Promise<unknown> {
@@ -289,6 +387,8 @@ async function requestInternal<T = unknown>(
     if (write) write.phase = 'preparing';
   }
   const transportOptions = {
+    ...(signal && { signal }),
+    ...(responseType && { responseType }),
     timeout: options.timeout ?? globals.timeout,
     insecure: options.insecure ?? globals.insecure,
     actionAssistant: options.actionAssistant !== undefined ? options.actionAssistant : globals.actionAssistant,
@@ -300,6 +400,9 @@ async function requestInternal<T = unknown>(
   const flatUid = isUpload && command.query?.uid !== undefined ? command.query.uid : command.params.uid;
   const explicitUid = command.data?.uid !== undefined ? command.data.uid : flatUid;
   const uid = isWrite && explicitUid !== undefined ? setFileUid(command, explicitUid, version) : undefined;
+  if (write && uid) write.releaseFileBatch = claimFileUid(client, command, uid);
+  if (isUpload && uid) checkSession ??= client[captureFileSession]();
+  if (isUpload && explicitUid === undefined) await isolateAttachment(command, version);
   const files = prepareRichText && isWrite && !isUpload ? new HtmlFileRequest(command, {
     client, version, ...transportOptions,
     fileResolver: options.fileResolver ?? globals.fileResolver,
@@ -333,7 +436,7 @@ async function requestInternal<T = unknown>(
     // A custom transport may send a write even when it throws without a receipt.
     if (write) write.phase = command.action.request ? 'custom' : 'dispatching';
     raw = command.action.request
-      ? await command.action.request(trackWrite({ request: command, ...requestOptions, client, options }, write))
+      ? await command.action.request(trackWrite({ request: command, ...requestOptions, client, options, version }, write))
       : await client.request(command.path, trackWrite({
         method,
         query: command.query,

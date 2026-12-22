@@ -17,6 +17,13 @@ export {
 
 applyBuiltinOverrides(request);
 
+// 让按需导入请求 API 的打包器保留此模块的内置注册表初始化。
+export { request, iteratePages } from '../request/index.js';
+export { readImageFile } from '../request/read-image-file.js';
+export { readFile } from '../request/read-file.js';
+export { createFileLink } from '../request/file-link.js';
+export { resolveFileReference } from '../request/file-reference.js';
+
 /** 将运行时注册表还原为生成的模块和 SDK 内置覆盖。 @internal */
 export function resetModuleDefinitions(): void {
   resetState();

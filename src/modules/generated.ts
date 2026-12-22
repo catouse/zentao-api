@@ -408,6 +408,31 @@ export const BUILTIN_MODULES = [
                             "desc": {
                                 "type": "string",
                                 "description": "项目集描述 (HTML)"
+                            },
+                            "parent": {
+                                "type": "integer",
+                                "description": "上级项目集ID",
+                                "format": "int32"
+                            },
+                            "budget": {
+                                "type": "number",
+                                "description": "预算",
+                                "format": "float"
+                            },
+                            "budgetUnit": {
+                                "type": "string",
+                                "description": "预算单位"
+                            },
+                            "acl": {
+                                "type": "string",
+                                "description": "访问控制"
+                            },
+                            "whitelist": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "白名单"
                             }
                         },
                         "required": [
@@ -847,6 +872,35 @@ export const BUILTIN_MODULES = [
                             "acl": {
                                 "type": "string",
                                 "description": "访问控制(open 公开 | private 私有)"
+                            },
+                            "whitelist": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "白名单"
+                            },
+                            "groups": {
+                                "type": "array",
+                                "items": {
+                                    "type": "integer"
+                                },
+                                "description": "权限组"
+                            },
+                            "PMT": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "规划负责人"
+                            },
+                            "code": {
+                                "type": "string",
+                                "description": "产品代号"
+                            },
+                            "status": {
+                                "type": "string",
+                                "description": "产品状态"
                             }
                         },
                         "required": [
@@ -888,7 +942,7 @@ export const BUILTIN_MODULES = [
     {
         name: 'project',
         display: '项目',
-        description: '项目管理，支持获取项目列表、获取项目集的项目列表、获取项目团队列表、获取项目成员列表、创建项目、关闭项目、创建项目需求、创建项目Bug、创建项目任务、创建项目风险、项目关联需求、修改项目、删除项目、维护项目成员',
+        description: '项目管理，支持获取项目列表、获取项目集的项目列表、获取项目团队列表、获取项目成员列表、创建项目、关闭项目、创建项目需求、创建项目Bug、创建项目任务、创建项目风险、项目关联需求、获取项目详情、修改项目、删除项目、维护项目成员',
         actions: [
             {
                 name: 'list',
@@ -1519,6 +1573,19 @@ export const BUILTIN_MODULES = [
                     },
                 },
             }, {
+                name: 'get',
+                minVersion: ['22.0', 'biz13.0', 'max8.0', 'ipd5.0'],
+                display: '获取项目详情',
+                type: 'get',
+                method: 'get',
+                path: '/projects/{projectID}',
+                resultType: 'object',
+                resultObjectType: 'project',
+                resultGetter: 'project',
+                pathParams: {
+                    projectID: '项目ID',
+                },
+            }, {
                 name: 'update',
                 minVersion: ['22.0', 'biz13.0', 'max8.0', 'ipd5.0'],
                 display: '修改项目',
@@ -1572,6 +1639,57 @@ export const BUILTIN_MODULES = [
                             "PM": {
                                 "type": "string",
                                 "description": "项目负责人"
+                            },
+                            "desc": {
+                                "type": "string",
+                                "description": "项目描述 (HTML)"
+                            },
+                            "budget": {
+                                "type": "number",
+                                "description": "预算",
+                                "format": "float"
+                            },
+                            "budgetUnit": {
+                                "type": "string",
+                                "description": "预算单位"
+                            },
+                            "days": {
+                                "type": "integer",
+                                "description": "可用工作日",
+                                "format": "int32"
+                            },
+                            "acl": {
+                                "type": "string",
+                                "description": "访问控制"
+                            },
+                            "whitelist": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "白名单"
+                            },
+                            "storyType": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "启用的需求类型"
+                            },
+                            "auth": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "权限控制"
+                            },
+                            "taskDateLimit": {
+                                "type": "string",
+                                "description": "任务日期限制"
+                            },
+                            "code": {
+                                "type": "string",
+                                "description": "项目代号"
                             }
                         },
                         "required": [
@@ -2178,6 +2296,38 @@ export const BUILTIN_MODULES = [
                             "acl": {
                                 "type": "string",
                                 "description": "访问控制(open 公开 | private 私有)"
+                            },
+                            "whitelist": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "白名单"
+                            },
+                            "team": {
+                                "type": "string",
+                                "description": "团队名称"
+                            },
+                            "code": {
+                                "type": "string",
+                                "description": "执行代号"
+                            },
+                            "status": {
+                                "type": "string",
+                                "description": "执行状态"
+                            },
+                            "desc": {
+                                "type": "string",
+                                "description": "执行描述 (HTML)"
+                            },
+                            "attribute": {
+                                "type": "string",
+                                "description": "阶段类型"
+                            },
+                            "percent": {
+                                "type": "number",
+                                "description": "工作量占比",
+                                "format": "float"
                             }
                         },
                         "required": [
@@ -2505,6 +2655,13 @@ export const BUILTIN_MODULES = [
                             "desc": {
                                 "type": "string",
                                 "description": "计划描述 (HTML)"
+                            },
+                            "branch": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "所属分支ID"
                             }
                         },
                         "required": [
@@ -2803,6 +2960,36 @@ export const BUILTIN_MODULES = [
                             "assignedTo": {
                                 "type": "string",
                                 "description": "指派给"
+                            },
+                            "mailto": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "抄送给"
+                            },
+                            "keywords": {
+                                "type": "string",
+                                "description": "关键词"
+                            },
+                            "sourceNote": {
+                                "type": "string",
+                                "description": "来源备注"
+                            },
+                            "feedbackBy": {
+                                "type": "string",
+                                "description": "反馈者"
+                            },
+                            "notifyEmail": {
+                                "type": "string",
+                                "description": "通知邮箱"
+                            },
+                            "reviewer": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "评审人账号列表"
                             }
                         },
                         "required": [
@@ -3247,6 +3434,36 @@ export const BUILTIN_MODULES = [
                             "assignedTo": {
                                 "type": "string",
                                 "description": "指派给"
+                            },
+                            "mailto": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "抄送给"
+                            },
+                            "keywords": {
+                                "type": "string",
+                                "description": "关键词"
+                            },
+                            "sourceNote": {
+                                "type": "string",
+                                "description": "来源备注"
+                            },
+                            "feedbackBy": {
+                                "type": "string",
+                                "description": "反馈者"
+                            },
+                            "notifyEmail": {
+                                "type": "string",
+                                "description": "通知邮箱"
+                            },
+                            "reviewer": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "评审人账号列表"
                             }
                         },
                         "required": [
@@ -3644,6 +3861,36 @@ export const BUILTIN_MODULES = [
                             "assignedTo": {
                                 "type": "string",
                                 "description": "指派给"
+                            },
+                            "mailto": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "抄送给"
+                            },
+                            "keywords": {
+                                "type": "string",
+                                "description": "关键词"
+                            },
+                            "sourceNote": {
+                                "type": "string",
+                                "description": "来源备注"
+                            },
+                            "feedbackBy": {
+                                "type": "string",
+                                "description": "反馈者"
+                            },
+                            "notifyEmail": {
+                                "type": "string",
+                                "description": "通知邮箱"
+                            },
+                            "reviewer": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "评审人账号列表"
                             }
                         },
                         "required": [
@@ -4051,6 +4298,38 @@ export const BUILTIN_MODULES = [
                             "assignedTo": {
                                 "type": "string",
                                 "description": "指派给"
+                            },
+                            "mailto": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "抄送给"
+                            },
+                            "deadline": {
+                                "type": "string",
+                                "description": "截止日期"
+                            },
+                            "os": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "操作系统"
+                            },
+                            "browser": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "浏览器"
+                            },
+                            "relatedBug": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "相关Bug编号"
                             }
                         }
                     },
@@ -4579,6 +4858,38 @@ export const BUILTIN_MODULES = [
                                     "type": "string"
                                 },
                                 "description": "用例步骤类型(step 步骤 | group 父级步骤), 如果是嵌套用例步骤，可以通过key表示嵌套关系 {\"1\": \"group\", \"1.1\": \"group\", \"1.1.1\": \"step\"}"
+                            },
+                            "branch": {
+                                "type": "integer",
+                                "description": "所属分支ID",
+                                "format": "int32"
+                            },
+                            "scene": {
+                                "type": "integer",
+                                "description": "所属场景ID",
+                                "format": "int32"
+                            },
+                            "color": {
+                                "type": "string",
+                                "description": "标题颜色"
+                            },
+                            "keywords": {
+                                "type": "string",
+                                "description": "关键词"
+                            },
+                            "stage": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "适用阶段"
+                            },
+                            "linkCase": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "相关用例ID"
                             }
                         },
                         "required": [
@@ -4900,6 +5211,27 @@ export const BUILTIN_MODULES = [
                             "desc": {
                                 "type": "string",
                                 "description": "任务描述 (HTML)"
+                            },
+                            "mailto": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "抄送给"
+                            },
+                            "keywords": {
+                                "type": "string",
+                                "description": "关键词"
+                            },
+                            "left": {
+                                "type": "number",
+                                "description": "预计剩余工时",
+                                "format": "float"
+                            },
+                            "consumed": {
+                                "type": "number",
+                                "description": "已消耗工时",
+                                "format": "float"
                             }
                         }
                     },
@@ -5923,6 +6255,17 @@ export const BUILTIN_MODULES = [
                             "resolution": {
                                 "type": "string",
                                 "description": "解决措施 (HTML)"
+                            },
+                            "actualClosedDate": {
+                                "type": "string",
+                                "description": "实际关闭日期"
+                            },
+                            "mailto": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "抄送给"
                             }
                         },
                         "required": [
@@ -6339,6 +6682,16 @@ export const BUILTIN_MODULES = [
                             "objectID": {
                                 "type": "integer",
                                 "description": "关联对象",
+                                "format": "int32"
+                            },
+                            "project": {
+                                "type": "integer",
+                                "description": "所属项目",
+                                "format": "int32"
+                            },
+                            "execution": {
+                                "type": "integer",
+                                "description": "所属执行",
                                 "format": "int32"
                             }
                         },
@@ -6892,6 +7245,36 @@ export const BUILTIN_MODULES = [
                             "source": {
                                 "type": "string",
                                 "description": "来源"
+                            },
+                            "public": {
+                                "type": "integer",
+                                "description": "是否公开",
+                                "format": "int32"
+                            },
+                            "notify": {
+                                "type": "integer",
+                                "description": "是否邮件通知",
+                                "format": "int32"
+                            },
+                            "notifyEmail": {
+                                "type": "string",
+                                "description": "通知邮箱"
+                            },
+                            "pri": {
+                                "type": "integer",
+                                "description": "优先级",
+                                "format": "int32"
+                            },
+                            "mailto": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "抄送给"
+                            },
+                            "keywords": {
+                                "type": "string",
+                                "description": "关键词"
                             }
                         },
                         "required": [
@@ -7343,6 +7726,32 @@ export const BUILTIN_MODULES = [
                                     "type": "string"
                                 },
                                 "description": "影响版本"
+                            },
+                            "pri": {
+                                "type": "integer",
+                                "description": "优先级",
+                                "format": "int32"
+                            },
+                            "estimate": {
+                                "type": "number",
+                                "description": "预计工时",
+                                "format": "float"
+                            },
+                            "mailto": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "抄送给"
+                            },
+                            "keywords": {
+                                "type": "string",
+                                "description": "关键词"
+                            },
+                            "activatedCount": {
+                                "type": "integer",
+                                "description": "激活次数",
+                                "format": "int32"
                             }
                         }
                     },
@@ -7447,7 +7856,7 @@ export const BUILTIN_MODULES = [
     {
         name: 'system',
         display: '应用',
-        description: '应用管理，支持获取应用列表，支持获取产品下的应用、创建应用、修改应用',
+        description: '应用管理，支持获取应用列表，支持获取产品下的应用、创建应用、获取应用详情、修改应用',
         actions: [
             {
                 name: 'list',
@@ -7548,6 +7957,19 @@ export const BUILTIN_MODULES = [
                     },
                 },
             }, {
+                name: 'get',
+                minVersion: ['22.4', 'biz13.4', 'max8.4', 'ipd5.4'],
+                display: '获取应用详情',
+                type: 'get',
+                method: 'get',
+                path: '/systems/{systemID}',
+                resultType: 'object',
+                resultObjectType: 'system',
+                resultGetter: 'system',
+                pathParams: {
+                    systemID: '应用ID',
+                },
+            }, {
                 name: 'update',
                 minVersion: ['22.0', 'biz13.0', 'max8.0', 'ipd5.0'],
                 display: '修改应用',
@@ -7600,7 +8022,7 @@ export const BUILTIN_MODULES = [
     {
         name: 'build',
         display: '版本',
-        description: '版本管理，支持获取版本列表，支持获取项目/执行下的版本、创建版本/构建、修改版本、删除版本',
+        description: '版本管理，支持获取版本列表，支持获取项目/执行下的版本、创建版本/构建、获取版本详情、修改版本、删除版本',
         actions: [
             {
                 name: 'list',
@@ -7752,6 +8174,19 @@ export const BUILTIN_MODULES = [
                     },
                 },
             }, {
+                name: 'get',
+                minVersion: ['22.0', 'biz13.0', 'max8.0', 'ipd5.0'],
+                display: '获取版本详情',
+                type: 'get',
+                method: 'get',
+                path: '/builds/{buildID}',
+                resultType: 'object',
+                resultObjectType: 'build',
+                resultGetter: 'build',
+                pathParams: {
+                    buildID: '版本ID',
+                },
+            }, {
                 name: 'update',
                 minVersion: ['22.0', 'biz13.0', 'max8.0', 'ipd5.0'],
                 display: '修改版本',
@@ -7807,6 +8242,20 @@ export const BUILTIN_MODULES = [
                             "desc": {
                                 "type": "string",
                                 "description": "描述 (HTML)"
+                            },
+                            "branch": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "所属分支ID"
+                            },
+                            "builds": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "包含的子版本ID"
                             }
                         },
                         "required": [
@@ -7850,7 +8299,7 @@ export const BUILTIN_MODULES = [
     {
         name: 'testtask',
         display: '测试单',
-        description: '测试单管理，支持获取测试单列表，支持获取产品/项目/执行下的测试单、创建测试单、修改测试单、删除测试单',
+        description: '测试单管理，支持获取测试单列表，支持获取产品/项目/执行下的测试单、创建测试单、获取测试单详情、修改测试单、删除测试单',
         actions: [
             {
                 name: 'list',
@@ -7995,6 +8444,19 @@ export const BUILTIN_MODULES = [
                     },
                 },
             }, {
+                name: 'get',
+                minVersion: ['22.0', 'biz13.0', 'max8.0', 'ipd5.0'],
+                display: '获取测试单详情',
+                type: 'get',
+                method: 'get',
+                path: '/testtasks/{testtaskID}',
+                resultType: 'object',
+                resultObjectType: 'testtask',
+                resultGetter: 'testtask',
+                pathParams: {
+                    testtaskID: '测试单ID',
+                },
+            }, {
                 name: 'update',
                 minVersion: ['22.0', 'biz13.0', 'max8.0', 'ipd5.0'],
                 display: '修改测试单',
@@ -8052,6 +8514,18 @@ export const BUILTIN_MODULES = [
                             "desc": {
                                 "type": "string",
                                 "description": "描述 (HTML)"
+                            },
+                            "pri": {
+                                "type": "integer",
+                                "description": "优先级",
+                                "format": "int32"
+                            },
+                            "mailto": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "抄送给"
                             }
                         },
                         "required": [
@@ -8095,7 +8569,7 @@ export const BUILTIN_MODULES = [
     {
         name: 'release',
         display: '发布',
-        description: '发布管理，支持获取发布列表，支持获取产品下的发布、创建发布、修改发布、删除发布',
+        description: '发布管理，支持获取发布列表，支持获取产品下的发布、创建发布、获取发布详情、修改发布、删除发布',
         actions: [
             {
                 name: 'list',
@@ -8243,6 +8717,19 @@ export const BUILTIN_MODULES = [
                     },
                 },
             }, {
+                name: 'get',
+                minVersion: ['22.0', 'biz13.0', 'max8.0', 'ipd5.0'],
+                display: '获取发布详情',
+                type: 'get',
+                method: 'get',
+                path: '/releases/{releaseID}',
+                resultType: 'object',
+                resultObjectType: 'release',
+                resultGetter: 'release',
+                pathParams: {
+                    releaseID: '发布ID',
+                },
+            }, {
                 name: 'update',
                 minVersion: ['22.0', 'biz13.0', 'max8.0', 'ipd5.0'],
                 display: '修改发布',
@@ -8287,6 +8774,29 @@ export const BUILTIN_MODULES = [
                             "desc": {
                                 "type": "string",
                                 "description": "描述 (HTML)"
+                            },
+                            "mailto": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "抄送给"
+                            },
+                            "releasedDate": {
+                                "type": "string",
+                                "description": "实际发布日期"
+                            },
+                            "marker": {
+                                "type": "integer",
+                                "description": "是否里程碑",
+                                "format": "int32"
+                            },
+                            "releases": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "关联发布ID"
                             }
                         },
                         "required": [
@@ -9225,6 +9735,23 @@ export const BUILTIN_MODULES = [
                             "control": {
                                 "type": "string",
                                 "description": "控件类型。"
+                            },
+                            "length": {
+                                "type": "string",
+                                "description": "字段长度"
+                            },
+                            "default": {
+                                "type": "string",
+                                "description": "默认值"
+                            },
+                            "rules": {
+                                "type": "string",
+                                "description": "校验规则，多个规则以逗号分隔"
+                            },
+                            "isValue": {
+                                "type": "integer",
+                                "description": "是否作为值",
+                                "format": "int32"
                             }
                         },
                         "required": [
@@ -9320,6 +9847,31 @@ export const BUILTIN_MODULES = [
                                     "type": "string"
                                 },
                                 "description": "数据标签的条件值列表。"
+                            },
+                            "values2": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "区间条件的上限"
+                            },
+                            "orderFields": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "排序字段"
+                            },
+                            "orderTypes": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "排序方向"
+                            },
+                            "sql": {
+                                "type": "string",
+                                "description": "SQL 条件"
                             }
                         }
                     },
@@ -11008,6 +11560,26 @@ export const BUILTIN_MODULES = [
                             "contentType": {
                                 "type": "string",
                                 "description": "文档格式(doc 按Markdown处理，支持团队协同编辑 | html 旧格式，直接保存HTML，不支持团队协同编辑)"
+                            },
+                            "parent": {
+                                "type": "string",
+                                "description": "父文档ID，根目录传 0，目录传 m_ 加目录ID"
+                            },
+                            "keywords": {
+                                "type": "string",
+                                "description": "关键词"
+                            },
+                            "status": {
+                                "type": "string",
+                                "description": "文档状态"
+                            },
+                            "type": {
+                                "type": "string",
+                                "description": "文档类型"
+                            },
+                            "isDeliverable": {
+                                "type": "string",
+                                "description": "是否为交付物"
                             }
                         },
                         "required": [
@@ -11177,7 +11749,7 @@ export const BUILTIN_MODULES = [
                 },
             }, {
                 name: 'get',
-                minVersion: ['22.7', 'biz13.7', 'max8.7', 'ipd5.7'],
+                minVersion: ['22.5', 'biz13.5', 'max8.5', 'ipd5.5'],
                 display: '获取待办详情',
                 type: 'get',
                 method: 'get',
@@ -11238,6 +11810,20 @@ export const BUILTIN_MODULES = [
                             "desc": {
                                 "type": "string",
                                 "description": "待办详情 (HTML)"
+                            },
+                            "pri": {
+                                "type": "integer",
+                                "description": "优先级",
+                                "format": "int32"
+                            },
+                            "private": {
+                                "type": "integer",
+                                "description": "是否私有",
+                                "format": "int32"
+                            },
+                            "status": {
+                                "type": "string",
+                                "description": "待办状态"
                             }
                         },
                         "required": [
@@ -14358,6 +14944,10 @@ export const BUILTIN_MODULES = [
                                 "type": "string",
                                 "description": "指派人账号。"
                             },
+                            "assignedDate": {
+                                "type": "string",
+                                "description": "指派时间。自动补全时，指派人未变则保留已有的指派时间。"
+                            },
                             "deadline": {
                                 "type": "string",
                                 "description": "计划解决日期。"
@@ -14365,6 +14955,11 @@ export const BUILTIN_MODULES = [
                             "desc": {
                                 "type": "string",
                                 "description": "完成情况说明。"
+                            },
+                            "deliverable": {
+                                "type": "integer",
+                                "description": "交付物",
+                                "format": "int32"
                             }
                         },
                         "required": [
@@ -14771,6 +15366,29 @@ export const BUILTIN_MODULES = [
                             "prevention": {
                                 "type": "string",
                                 "description": "应对措施。"
+                            },
+                            "identifiedDate": {
+                                "type": "string",
+                                "description": "识别日期"
+                            },
+                            "plannedClosedDate": {
+                                "type": "string",
+                                "description": "计划关闭日期"
+                            },
+                            "actualClosedDate": {
+                                "type": "string",
+                                "description": "实际关闭日期"
+                            },
+                            "mailto": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "抄送给"
+                            },
+                            "resolution": {
+                                "type": "string",
+                                "description": "解决方案"
                             }
                         }
                     },
@@ -15146,6 +15764,10 @@ export const BUILTIN_MODULES = [
                             "comment": {
                                 "type": "string",
                                 "description": "编辑备注。"
+                            },
+                            "end": {
+                                "type": "string",
+                                "description": "截止日期"
                             }
                         },
                         "required": [
@@ -15352,6 +15974,17 @@ export const BUILTIN_MODULES = [
                             "desc": {
                                 "type": "string",
                                 "description": "变更描述。"
+                            },
+                            "deliverable": {
+                                "type": "array",
+                                "items": {
+                                    "type": "integer"
+                                },
+                                "description": "交付物"
+                            },
+                            "deadline": {
+                                "type": "string",
+                                "description": "评审截止日期"
                             }
                         },
                         "required": [
@@ -15842,6 +16475,15 @@ export const BUILTIN_MODULES = [
                             "comment": {
                                 "type": "string",
                                 "description": "编辑备注。"
+                            },
+                            "parent": {
+                                "type": "integer",
+                                "description": "父文档ID",
+                                "format": "int32"
+                            },
+                            "keywords": {
+                                "type": "string",
+                                "description": "关键词"
                             }
                         }
                     },
@@ -16510,6 +17152,7 @@ export type BuiltinActionMeta = {
         createTask: { resultType: 'object' };
         createRisk: { resultType: 'object' };
         linkStories: { resultType: 'text' };
+        get: { resultType: 'object' };
         update: { resultType: 'object' };
         delete: { resultType: 'text' };
         members: { resultType: 'text' };
@@ -16659,23 +17302,27 @@ export type BuiltinActionMeta = {
     system: {
         list: { resultType: 'list' };
         create: { resultType: 'object' };
+        get: { resultType: 'object' };
         update: { resultType: 'object' };
     };
     build: {
         list: { resultType: 'list' };
         create: { resultType: 'object' };
+        get: { resultType: 'object' };
         update: { resultType: 'object' };
         delete: { resultType: 'text' };
     };
     testtask: {
         list: { resultType: 'list' };
         create: { resultType: 'object' };
+        get: { resultType: 'object' };
         update: { resultType: 'object' };
         delete: { resultType: 'text' };
     };
     release: {
         list: { resultType: 'list' };
         create: { resultType: 'object' };
+        get: { resultType: 'object' };
         update: { resultType: 'object' };
         delete: { resultType: 'text' };
     };

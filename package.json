@@ -1,6 +1,6 @@
 {
   "name": "zentao-api",
-  "version": "0.9.7",
+  "version": "0.9.12",
   "type": "module",
   "description": "Browser and Node.js SDK for ZenTao API",
   "license": "MIT",
@@ -46,14 +46,16 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "bun test",
+    "test": "bun test --parallel=4",
     "test:real": "bun ./tests/real-env-runner.ts",
-    "test:coverage": "bun test --coverage",
-    "typecheck": "tsc --noEmit",
-    "typecheck:tests": "tsc -p tsconfig.test.json --noEmit",
+    "test:coverage": "bun test --coverage --parallel=4",
+    "lint": "bun lint --no-script --ignore-pattern src/modules/generated.ts src scripts tests",
+    "lint:changed": "bun run scripts/lint-changed.ts",
+    "typecheck": "bun check --no-script -p tsconfig.json",
+    "typecheck:tests": "bun check --no-script -p tsconfig.test.json",
     "registry:check": "bun run scripts/update-registry.ts --check",
     "registry:audit": "bun run .agents/skills/update-openapi-registry/scripts/audit-generated-registry.ts",
-    "build": "rm -rf dist && tsc -p tsconfig.json && bun run scripts/build-browser.ts",
+    "build": "rm -rf dist && bun build --dts --no-bundle --root src --outdir dist 'src/**/*.ts' && bun run scripts/build-browser.ts",
     "architecture:check": "bun run scripts/check-architecture.ts",
     "smoke:node": "node scripts/smoke-node.mjs",
     "smoke:browser": "bun run scripts/smoke-browser-bundler.ts",
@@ -64,26 +66,31 @@
     "docs:dev": "bun run docs:generate && vitepress dev docs",
     "docs:build": "bun run docs:generate && vitepress build docs",
     "docs:preview": "bun run docs:build && vitepress preview docs",
-    "check": "bun run test:coverage && bun run typecheck && bun run typecheck:tests && bun run registry:check && bun run registry:audit && bun run build && bun run architecture:check && bun run smoke:node && bun run smoke:browser && bun run smoke:package",
+    "check": "bun run test:coverage && bun run typecheck && bun run typecheck:tests && bun run --parallel lint:changed registry:check registry:audit && bun run build && bun run --parallel architecture:check smoke:node smoke:browser smoke:package",
     "prepublishOnly": "bun run check"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.0",
-    "@types/node": "^24.13.3",
-    "esbuild": "^0.21.5",
+    "@types/bun": "^1.5.0",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
     "typedoc": "^0.28.20",
-    "typedoc-plugin-markdown": "^4.12.0",
-    "typedoc-vitepress-theme": "^1.1.3",
-    "typescript": "^5.9.3",
-    "vite": "^5.4.21",
+    "typedoc-plugin-markdown": "^4.14.1",
+    "typedoc-vitepress-theme": "^1.1.4",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.4",
     "vitepress": "^1.6.4"
+  },
+  "overrides": {
+    "vitepress@1.6.4": {
+      "vite": "^6.4.6"
+    }
   },
   "engines": {
     "node": ">=18",
     "bun": ">=1.0.0"
   },
-  "packageManager": "bun@1.3.13",
+  "packageManager": "bun@1.5.0",
   "dependencies": {
-    "parse5": "7.3.0"
+    "parse5": "8.0.0"
   }
 }

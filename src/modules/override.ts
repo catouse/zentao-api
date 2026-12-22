@@ -1,6 +1,7 @@
 import { extendModuleAction, defineModules, defineModuleActions } from './define.js';
 import { extractResult } from './resolve.js';
 import { snapshotToMarkdown } from '../utils/doc-helper/markdown.js';
+import { documentImageUrls } from '../utils/html.js';
 import { isRecord } from '../utils/object.js';
 import type { request as moduleRequest } from '../request/index.js';
 import { classifyWriteReceipt, positiveID } from '../request/write-outcome.js';
@@ -8,8 +9,8 @@ import { assertListPage, pagerNumber } from '../request/pagination.js';
 import { getWriteAttempt, trackWrite } from '../client/write-attempt.js';
 import { captureFileSession } from '../client/index.js';
 import { asTransportError, ZentaoError } from '../misc/errors.js';
-import { VERSION_23_MINIMUMS } from '../misc/zentao-version.js';
-import type { HttpMethod, ModuleActionRequestCallback } from '../types/index.js';
+import { parseZentaoVersion, supportsZentaoVersion, VERSION_23_MINIMUMS } from '../misc/zentao-version.js';
+import type { HttpMethod, ModuleActionRequest, ModuleActionRequestCallback } from '../types/index.js';
 
 /** 这些内置接口要求 JSON，不能把 HTTP 200 的 PHP/SQL 错误文本视为成功。 */
 const requestJSON: ModuleActionRequestCallback = async info => {
@@ -19,11 +20,13 @@ const requestJSON: ModuleActionRequestCallback = async info => {
   const response = await client.request(command.path, trackWrite({
     method: command.action.method!.toUpperCase() as HttpMethod,
     query: command.query, body, bodyType, timeout, insecure, actionAssistant, responseType: 'response',
+    ...(info.signal && { signal: info.signal }),
   } as const, write));
   let responseText: string;
   try {
     responseText = await response.text();
   } catch (error) {
+    if (info.signal?.aborted) throw asTransportError(error, info.signal);
     if (!write) throw error;
     throw (write.responseBodyError ?? asTransportError)(error);
   }
@@ -37,6 +40,55 @@ const requestJSON: ModuleActionRequestCallback = async info => {
       responseText,
     };
   }
+};
+
+function fileBase64(buffer: ArrayBuffer): string {
+  if (typeof Buffer !== 'undefined') return Buffer.from(buffer).toString('base64');
+  const bytes = new Uint8Array(buffer);
+  // Keep btoa input bounded and align chunks to triples so only the last chunk needs padding.
+  const size = 3 * 8192;
+  const chunks: string[] = [];
+  for (let offset = 0; offset < bytes.length; offset += size) {
+    chunks.push(btoa(String.fromCharCode(...bytes.subarray(offset, offset + size))));
+  }
+  return chunks.join('');
+}
+
+const requestFileRead: ModuleActionRequestCallback = async info => {
+  const { request: command, client, version, timeout, insecure, actionAssistant, signal } = info;
+  const stream = command.query?.stream;
+  if (stream !== 0 && stream !== 1 && stream !== '0' && stream !== '1') {
+    throw new ZentaoError('E_INVALID_PARAM', { param: 'stream', value: String(stream) });
+  }
+  const transport = { method: 'GET' as const, timeout, insecure, actionAssistant, ...(signal && { signal }) };
+  const responseType = info.responseType ?? (stream === 1 || stream === '1' ? 'text' : 'arrayBuffer');
+  if (!version || supportsZentaoVersion(parseZentaoVersion(version), VERSION_23_MINIMUMS)) {
+    return client.request(command.path, { ...transport, query: command.query, responseType });
+  }
+
+  // 22.5–22.7 only serve raw bytes. A 200 JSON reply can report success even when access was denied.
+  const path = command.path.replace(/\/read$/, '/download');
+  const response = await client.request(path, { ...transport, responseType: 'response' });
+  const disposition = response.headers.get('content-disposition') ?? '';
+  // Cross-origin browsers may hide Content-Disposition. Only accept an unambiguous file type without it.
+  const type = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
+  if (!/^attachment(?:\s*;|$)/i.test(disposition) && type !== 'application/octet-stream' && !type?.startsWith('image/')) {
+    await response.body?.cancel().catch(() => {});
+    throw new ZentaoError('E_API_FAILED', { message: 'Expected an attachment from file/download.' });
+  }
+  if (responseType === 'response') return response;
+  let buffer: ArrayBuffer;
+  try {
+    if (responseType === 'blob') return await response.blob();
+    buffer = await response.arrayBuffer();
+  } catch (error) {
+    // Only the client timeout can abort this private body when the caller's signal is still active.
+    if (!signal?.aborted && error instanceof DOMException && error.name === 'AbortError') {
+      throw new ZentaoError('E_TIMEOUT', undefined, error);
+    }
+    throw asTransportError(error, signal);
+  }
+  return responseType === 'text' ? fileBase64(buffer) : buffer;
 };
 
 /** The product picker consumes the full set, including options after an all-exclusive page. */
@@ -558,18 +610,10 @@ export function applyBuiltinOverrides(request: typeof moduleRequest): void {
     },
   ]);
 
-  // 修改 story/update 字段定义
+  const storyPlan = { type: 'integer', description: '所属计划', format: 'int32' };
   extendModuleAction('story', 'update', (action) => {
     const properties = action.requestBody!.schema?.properties as Record<string, unknown>;
-
-    // 为 story/update 增加 plan 字段
-    if(properties && !properties.plan) {
-      properties.plan = {
-        type: 'integer',
-        description: '所属计划',
-        format: 'int32',
-      };
-    }
+    if (properties) properties.plan ??= storyPlan;
 
     // 修改 category 字段类型为 string
     if (properties && properties.category) {
@@ -581,6 +625,12 @@ export function applyBuiltinOverrides(request: typeof moduleRequest): void {
     return action;
   });
 
+  // Older servers read productID from the query. Keep the resolved value in the body too.
+  function copyProductIDToQuery({ data, query }: ModuleActionRequest) {
+    if (data?.productID === undefined) return {};
+    return { query: { ...query, productID: data.productID } };
+  }
+
   // 需求创建和变更时，根据评审人决定是否进入评审流程。
   ['story', 'requirement', 'epic'].forEach((moduleName) => {
     ['create', 'change'].forEach((actionName) => {
@@ -589,6 +639,9 @@ export function applyBuiltinOverrides(request: typeof moduleRequest): void {
           properties: Record<string, unknown>;
           required?: string[];
         };
+        const creatingStory = moduleName === 'story' && actionName === 'create';
+        if (creatingStory) schema.properties.plan ??= storyPlan;
+
         // 补齐 requirement/change 的评审人字段，并允许未传评审人时执行回调。
         schema.properties.reviewer ??= {
           type: 'array',
@@ -598,7 +651,8 @@ export function applyBuiltinOverrides(request: typeof moduleRequest): void {
         if (schema.required) {
           schema.required = schema.required.filter(name => name !== 'reviewer');
         }
-        action.beforeRequest = async ({ data = {} }) => {
+        action.beforeRequest = async command => {
+          const { data = {} } = command;
           const hasReviewer = Array.isArray(data.reviewer)
             && data.reviewer.some(reviewer => typeof reviewer === 'string' && reviewer.trim() !== '');
           if (hasReviewer) {
@@ -609,11 +663,17 @@ export function applyBuiltinOverrides(request: typeof moduleRequest): void {
               data.status = 'active';
             }
           }
+          if (creatingStory) return { data, ...copyProductIDToQuery(command) };
           return { data };
         };
         return action;
       });
     });
+  });
+
+  // 兼容原有单分支参数。编辑表单实际读取 branch 数组，显式指定主分支 0 也应覆盖预读值。
+  extendModuleAction('productplan', 'update', {
+    beforeRequest: async ({ data }) => data?.branchID == null ? {} : { data: { ...data, branch: [data.branchID] } },
   });
 
   // confirmClose 是控制器参数，留在 JSON body 中会被误当成反馈表字段。
@@ -629,12 +689,9 @@ export function applyBuiltinOverrides(request: typeof moduleRequest): void {
     },
   });
 
-  // 部分服务端从 query 读取 productID；复制已解析的 body 值以保留 data 优先级与类型转换。
   extendModuleAction('bug', 'create', {
-    beforeRequest: async ({ data, query }) => {
-      if (data?.productID === undefined) return {};
-      return { query: { ...query, productID: data.productID } };
-    },
+    requestBody: { schema: { properties: { deadline: { type: 'string', description: '截止日期' } } } },
+    beforeRequest: async command => copyProductIDToQuery(command),
   });
 
   // 确认表单会重置缺省字段；仅补齐可写字段，不回传详情中的其他属性。
@@ -675,14 +732,9 @@ export function applyBuiltinOverrides(request: typeof moduleRequest): void {
     },
   });
 
-  // 修改 acl 字段默认值为 open
-  [
-    ['product', 'create'],
-    ['product', 'update'],
-    ['execution', 'create'],
-    ['execution', 'update'],
-  ].forEach(([moduleName, actionName]) => {
-    extendModuleAction(moduleName, actionName, (action) => {
+  // 只在创建时默认公开，编辑时不能用默认值覆盖已有访问权限。
+  ['product', 'execution'].forEach(moduleName => {
+    extendModuleAction(moduleName, 'create', (action) => {
       const properties = action.requestBody!.schema?.properties as Record<string, Record<string, unknown>>;
       if(properties.acl && properties.acl.defaultValue === undefined) {
         properties.acl.defaultValue = 'open';
@@ -744,6 +796,10 @@ export function applyBuiltinOverrides(request: typeof moduleRequest): void {
       method: 'get',
       path: '/files/{fileID}',
       pathParams: { fileID: '附件 ID 或 Base64 编码 gid' },
+      params: [
+        { name: 'objectType', type: 'string', description: '按 GID 查询时优先匹配的所属对象类型' },
+        { name: 'objectID', type: 'number', description: '按 GID 查询时优先匹配的所属对象 ID，仍需核对返回的文件归属' },
+      ],
       resultType: 'object',
       resultGetter: 'file',
       // Base64 中的 +、/ 必须保持为路径参数的一部分。
@@ -752,9 +808,9 @@ export function applyBuiltinOverrides(request: typeof moduleRequest): void {
     },
     {
       name: 'read',
-      minVersion: VERSION_23_MINIMUMS,
+      minVersion: ['22.5', 'biz14.0', 'max9.0', 'ipd6.0'],
       display: '读取附件内容',
-      description: '默认返回 ArrayBuffer；stream=1 返回 Base64 字符串。两种模式均完整载入内存，大文件流式读取可使用底层客户端的 responseType: response。',
+      description: '开源版 22.5～22.7 通过 /files/{fileID}/download 读取，23.0 起使用 /files/{fileID}/read。默认返回 ArrayBuffer，stream=1 返回 Base64 字符串。大文件可使用 readFile 的 responseType: response 获取流。',
       type: 'get',
       method: 'get',
       path: '/files/{fileID}/read',
@@ -769,16 +825,7 @@ export function applyBuiltinOverrides(request: typeof moduleRequest): void {
         description: '返回格式',
         options: [{ value: 0, label: '原始文件内容' }, { value: 1, label: 'Base64 文本' }],
       }],
-      request: async ({ request: command, client, timeout, insecure, actionAssistant }) => {
-        const stream = command.query?.stream;
-        if (stream !== 0 && stream !== 1 && stream !== '0' && stream !== '1') {
-          throw new ZentaoError('E_INVALID_PARAM', { param: 'stream', value: String(stream) });
-        }
-        return client.request(command.path, {
-          method: 'GET', query: command.query, timeout, insecure, actionAssistant,
-          responseType: stream === 1 || stream === '1' ? 'text' : 'arrayBuffer',
-        });
-      },
+      request: requestFileRead,
     },
   ]);
 
@@ -812,6 +859,13 @@ export function applyBuiltinOverrides(request: typeof moduleRequest): void {
     });
   });
 
+  // 服务端先按字符串检查 parent 的 m_ 目录前缀，数字文档 ID 和根目录 0 也需转成字符串。
+  extendModuleAction('doc', 'update', {
+    beforeRequest: async ({ data }) => typeof data?.parent === 'number'
+      ? { data: { ...data, parent: String(data.parent) } }
+      : {},
+  });
+
   // 获取文档详情时支持将文档原始 JSON 内容转换为 Markdown
   extendModuleAction('doc', 'get', (action) => {
     const oldGetter = action.resultGetter;
@@ -833,8 +887,15 @@ export function applyBuiltinOverrides(request: typeof moduleRequest): void {
           result.rawContent = originalContent;
         }
         if (wantsContent && result.contentType === 'doc') {
-          const markdown = snapshotToMarkdown(originalContent as string);
-          result.content = markdown;
+          const html = result.html;
+          let images: Map<string, string> | undefined;
+          result.content = snapshotToMarkdown(originalContent as string, {
+            resolveAssetUrl(sourceId, _block, kind) {
+              if (kind !== 'image' || typeof html !== 'string') return;
+              images ??= documentImageUrls(html);
+              return images.get(sourceId);
+            },
+          });
         }
       } catch {
         // HTML、纯文本和无法识别的快照保持服务端原始字段不变。

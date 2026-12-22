@@ -168,6 +168,35 @@ console.log(result.resultObjectType); // 'product'
 const raw = await request('product/list', {}, { raw: true });
 ```
 
+### 读取附件
+
+`readFile()` 支持数字 ID、`file:ID`、本站读取或下载链接（含 Bug 正文截图）和协同文档图片链接。最低版本为 `22.5 / biz14.0 / max9.0 / ipd6.0`。开源版 22.5～22.7 使用附件下载接口，需要附件下载权限。23.0 起使用附件读取接口。
+
+```ts
+import { readFile, resolveFileReference } from 'zentao-api';
+
+const info = await resolveFileReference('file:42', { client });
+console.log(info.filename, info.contentType, info.size);
+
+const file = await readFile('file-download-42.html', { client, responseType: 'blob' });
+console.log(file.data.size);
+
+// 大文件按需读取原始响应体，不将整个文件载入内存。
+const { data: response } = await readFile(42, { client, responseType: 'response' });
+if (response.body) await response.body.pipeTo(destination); // destination 为调用方提供的 WritableStream
+```
+
+只做本地识别时用 `parseFileReference(source, client.siteUrl)`，可从 `zentao-api/url` 单独导入。只查元数据时用 `resolveFileReference()`。两种高阶请求都接受 `document` 和 `signal`，已有文档数据时可直接传入 `doc/get` 的 `data`。
+
+生成正文中的图片地址或下载链接时，用 [`createFileLink`](https://github.com/easysoft/zentao-api/blob/main/docs/guide/examples.md#生成附件读取和下载链接) 按站点配置生成 URL。
+
+```ts
+import { createFileLink } from 'zentao-api';
+
+const src = await createFileLink(298, { client, method: 'read', relative: true });
+const href = await createFileLink(312, { client, method: 'download' });
+```
+
 ### 上传附件
 
 Node.js/Bun 可以直接把本地文件路径交给高阶 `request()`；SDK 会根据模块注册表构造 `multipart/form-data`。浏览器中请传 `File` 或 `Blob`，不能传本地路径。
@@ -177,12 +206,15 @@ Node.js/Bun 可以直接把本地文件路径交给高阶 `request()`；SDK 会�
 ```ts
 const uploaded = await request('file/create', {
   file: '/tmp/zentao-api-upload.txt',
+  extra: '',
   objectType: 'story',
   objectID: 1,
 });
 
 console.log(uploaded.data?.id, uploaded.data?.url);
 ```
+
+普通附件请指定 `extra: ''`、`objectType` 和 `objectID`。在支持批次绑定的禅道版本上，SDK 为每次这样的上传单独生成 `uid`，避免同一会话随后保存其他对象时改变附件归属。省略 `extra` 时仍默认为 `'editor'`。
 
 单个本地文件或 Blob 默认限制为 50 MiB；可通过单次调用选项 `maxUploadBytes` 调整。
 
@@ -208,7 +240,7 @@ const result = await request('story/change', {
 
 解析失败默认在上传前中止。设置 `continueOnFileResolveError: true` 后，SDK 将缺图替换为原 `alt` 的纯文本，没有说明时取原路径，然后继续保存正文。每条解析警告包含原富文本字段 `field` 和原图片路径 `path`。
 
-创建或修改对象时，SDK 为本次上传生成唯一的 `uid`。同一 Token 下的图片上传和对象保存共用这个值，服务端在保存时绑定图片。也可以传入手动预上传时使用的 `uid`。`<a>` 的属性和文字原样提交，其中嵌套的图片照常处理。
+创建或修改对象时，SDK 为本次上传生成唯一的 `uid`。同一 Token 下的图片上传和对象保存共用这个值，服务端在保存时绑定图片。也可以传入手动预上传时使用的 `uid`。同一客户端在一次登录期间会拒绝把显式批次用于不同对象。`<a>` 的属性和文字原样提交，其中嵌套的图片照常处理。
 
 使用 `await supportsFileBinding({ client })` 可在加载图片前判断当前版本是否支持 `uid` 绑定。最低版本为 `23.0 / biz14.0 / max9.0 / ipd6.0`，部署须包含服务端提交 `0a4de3a66f5` 或等效修复。
 
@@ -482,15 +514,26 @@ extendModuleAction('task', 'list', {
 
 ## 开发与贡献
 
-本仓库只使用 [Bun](https://bun.sh) 管理开发依赖，请勿使用 npm、pnpm 或 yarn 安装仓库依赖，以免生成额外 lockfile。
+本仓库使用 [Bun](https://bun.sh) 1.5 开发和验证。请只用 Bun 安装依赖，以免生成额外 lockfile。
 
 ```sh
 bun install
-bun test                  # 单元测试
+bun run test              # 单元测试，最多同时运行 4 个测试文件
 bun run test:real         # 真实禅道环境集成测试
+bun run lint:changed      # 检查本地改动
+bun run lint              # 全量检查源码、脚本和测试
+bun run typecheck         # 检查 SDK 源码类型
+bun run typecheck:tests   # 同时检查测试和脚本的类型
+bun run build             # 构建 ESM、类型声明和浏览器全局包
 bun run docs:dev          # 生成并预览文档站
-bun run check             # 完整 CI：测试、类型检查、注册表、构建、冒烟测试
+bun run check             # 测试、类型检查、增量 lint、注册表、构建、架构和冒烟测试
 ```
+
+单独运行一个测试文件可用 `bun test tests/client.test.ts`。类型检查使用 `bun check --no-script`，避免触发同名的 `check` 脚本。
+
+`bun run lint:changed` 默认检查相对 `HEAD` 变更的文件，包括暂存、未暂存和新增文件。检查整个分支可用 `LINT_BASE=origin/main bun run lint:changed`。CI 使用 PR 的目标提交或推送前的提交作为基准。无法比较时执行全量检查。两种模式都跳过自动生成的 `src/modules/generated.ts`。
+
+`bun build --dts --no-bundle` 按源码目录生成 ESM 和类型声明，随后由 `scripts/build-browser.ts` 注入版本信息并生成浏览器全局包。TypeDoc 继续使用项目安装的 TypeScript 6。
 
 `bun run test:real` 会依次读取 `.env.local` 和 `env.local`，已有环境变量优先，需要配置 `ZENTAO_URL`（或 `ZENTAO_BASE_URL`），以及 `ZENTAO_TOKEN` 或 `ZENTAO_ACCOUNT` / `ZENTAO_PASSWORD`。配置文件已被 Git 忽略，日志不输出密码或 Token。使用 `bun run test:real -- --keep-test-data` 可保留测试创建的数据，供排查失败场景。
 

@@ -1,5 +1,5 @@
 import { parseFragment, type DefaultTreeAdapterMap, type Token } from 'parse5';
-import { parseFileRoute } from './file-url.js';
+import { documentImageRoute, parseFileRoute } from './file-url.js';
 
 interface HtmlImage {
   src: string;
@@ -39,6 +39,26 @@ export function findHtmlImages(html: string): HtmlImage[] {
   }
   // HTML error recovery can move elements ahead of earlier source tags.
   return images.sort((a, b) => a.startTag.startOffset - b.startTag.startOffset);
+}
+
+/** @internal Index editor links by snapshot sourceId, independent of HTML tag order. */
+export function documentImageUrls(html: string): Map<string, string> {
+  const images = new Map<string, string>();
+  for (const { src } of findHtmlImages(html)) {
+    try {
+      const url = new URL(src, 'https://zentao.invalid/');
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) continue;
+      const image = documentImageRoute(url, 'snapshot');
+      if (image) images.set(image.gid, src);
+      else {
+        const file = parseFileRoute(src, url.origin, 'imageSrc');
+        if (file) images.set(`file:${file.fileID}`, src);
+      }
+    } catch {
+      // One malformed URL or Base64 value must not discard the rest of the document.
+    }
+  }
+  return images;
 }
 
 /**

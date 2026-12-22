@@ -740,6 +740,7 @@ describe('real ZenTao product API', () => {
       PM: actorAccount,
     });
     expectSuccess(projectUpdateResponse);
+    expect((await call('project/get', { id: requireProjectID() })).data).toMatchObject({ name: `${projectName} updated` });
 
     const projectListResponse = await apiRequest('Fetch project list', 'project/list', {
       browseType: 'all',
@@ -1119,6 +1120,7 @@ describe('real ZenTao product API', () => {
       requestName: 'build/list', params: { ...listParams, executionID: requireExecutionID() }, field: 'name', value: buildBody.name,
     });
     await call('build/update', { id: buildID, ...buildBody, execution: requireExecutionID(), name: `${buildBody.name} updated` });
+    expect((await call('build/get', { id: buildID })).data).toMatchObject({ name: `${buildBody.name} updated` });
     for (const params of [{ projectID: requireProjectID() }, { executionID: requireExecutionID() }]) {
       const builds = await getList('build/list', params);
       expect(builds.find(item => recordMatchesID(item, buildID))?.name).toBe(`${buildBody.name} updated`);
@@ -1127,6 +1129,7 @@ describe('real ZenTao product API', () => {
       execution: requireExecutionID(), type: ['integrate'], owner: actorAccount, status: 'wait', begin: dateAfter(0), end: dateAfter(7) };
     const testID = await createTracked('testtask/create', testBody, 'testtask/delete');
     await call('testtask/update', { id: testID, ...testBody, name: `${testBody.name} updated`, status: 'doing' });
+    expect((await call('testtask/get', { id: testID })).data).toMatchObject({ name: `${testBody.name} updated` });
     for (const params of [{ productID: requireProductID() }, { projectID: requireProjectID() }, { executionID: requireExecutionID() }]) {
       const tests = await getList('testtask/list', params);
       expect(tests.find(item => recordMatchesID(item, testID))?.name).toBe(`${testBody.name} updated`);
@@ -1134,6 +1137,7 @@ describe('real ZenTao product API', () => {
     const releaseBody = { productID: requireProductID(), system: systemID, name: `${productName} release`, build: [buildID], status: 'wait', date: dateAfter(7) };
     const releaseID = await createTracked('release/create', releaseBody, 'release/delete');
     await call('release/update', { id: releaseID, ...releaseBody, name: `${releaseBody.name} updated` });
+    expect((await call('release/get', { id: releaseID })).data).toMatchObject({ name: `${releaseBody.name} updated` });
     expect((await getList('release/list', { productID: requireProductID() })).find(item => recordMatchesID(item, releaseID))?.name).toBe(`${releaseBody.name} updated`);
     await deleteTracked('release/delete', releaseID);
     await deleteTracked('testtask/delete', testID);

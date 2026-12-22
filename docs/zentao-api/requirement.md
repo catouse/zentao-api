@@ -303,6 +303,36 @@ Schema:
     "assignedTo": {
       "type": "string",
       "description": "指派给"
+    },
+    "mailto": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "抄送给"
+    },
+    "keywords": {
+      "type": "string",
+      "description": "关键词"
+    },
+    "sourceNote": {
+      "type": "string",
+      "description": "来源备注"
+    },
+    "feedbackBy": {
+      "type": "string",
+      "description": "反馈者"
+    },
+    "notifyEmail": {
+      "type": "string",
+      "description": "通知邮箱"
+    },
+    "reviewer": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "评审人账号列表"
     }
   },
   "required": [
@@ -345,7 +375,17 @@ const result = await request("requirement/update", {
   "estimate": 1,
   "category": 1,
   "source": "<string>",
-  "assignedTo": "<string>"
+  "assignedTo": "<string>",
+  "mailto": [
+    "<string>"
+  ],
+  "keywords": "<string>",
+  "sourceNote": "<string>",
+  "feedbackBy": "<string>",
+  "notifyEmail": "<string>",
+  "reviewer": [
+    "<string>"
+  ]
 });
 ```
 ## 删除用户需求

@@ -117,7 +117,7 @@ const result = await request("todo/create", {
 - SDK 调用：`request("todo/get", params)`
 - HTTP：`GET /todos/{todoID}`
 - 动作类型：`get`
-- 最低禅道版本：`22.7` / `biz13.7` / `max8.7` / `ipd5.7`
+- 最低禅道版本：`22.5` / `biz13.5` / `max8.5` / `ipd5.5`
 
 ### 路径参数
 
@@ -207,6 +207,20 @@ Schema:
     "desc": {
       "type": "string",
       "description": "待办详情 (HTML)"
+    },
+    "pri": {
+      "type": "integer",
+      "description": "优先级",
+      "format": "int32"
+    },
+    "private": {
+      "type": "integer",
+      "description": "是否私有",
+      "format": "int32"
+    },
+    "status": {
+      "type": "string",
+      "description": "待办状态"
     }
   },
   "required": [
@@ -249,7 +263,10 @@ const result = await request("todo/update", {
   "begin": "<string>",
   "end": "<string>",
   "assignedTo": "<string>",
-  "desc": "<string>"
+  "desc": "<string>",
+  "pri": 1,
+  "private": 1,
+  "status": "<string>"
 });
 ```
 ## 删除待办

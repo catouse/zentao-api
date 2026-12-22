@@ -357,6 +357,10 @@ Schema:
       "type": "string",
       "description": "指派人账号。"
     },
+    "assignedDate": {
+      "type": "string",
+      "description": "指派时间。自动补全时，指派人未变则保留已有的指派时间。"
+    },
     "deadline": {
       "type": "string",
       "description": "计划解决日期。"
@@ -364,6 +368,11 @@ Schema:
     "desc": {
       "type": "string",
       "description": "完成情况说明。"
+    },
+    "deliverable": {
+      "type": "integer",
+      "description": "交付物",
+      "format": "int32"
     }
   },
   "required": [
@@ -408,8 +417,10 @@ const result = await request("nc/update", {
   "listID": 1,
   "severity": 1,
   "assignedTo": "<string>",
+  "assignedDate": "<string>",
   "deadline": "<string>",
-  "desc": "<string>"
+  "desc": "<string>",
+  "deliverable": 1
 });
 ```
 ## 删除不符合项

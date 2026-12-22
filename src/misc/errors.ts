@@ -40,6 +40,7 @@ export const ERRORS = {
   E_UPLOAD_FILE_TOO_LARGE: 'Upload file is {size} bytes and exceeds the {limit} byte limit.',
   E_INVALID_UPLOAD_SOURCE: 'Invalid upload source for field: {field}',
   E_FILE_RESOLVE_FAILED: 'Failed to resolve HTML file reference: {path}',
+  E_FILE_REFERENCE_MISMATCH: 'The returned file does not match the requested attachment or document image.',
   E_FILE_SAVE_UNCONFIRMED: 'The server did not confirm the object save for this upload batch.',
   E_FILE_SESSION_CHANGED: 'The client login changed during the image upload batch.',
   E_FILE_UPLOAD_FAILED: 'The file upload response does not contain a valid file ID.',
@@ -86,7 +87,7 @@ export class ZentaoError extends Error {
    *
    * @param code - 错误码，必须是 {@link ERRORS} 中已声明的 key。
    * @param replacements - 可选的占位符替换值；遍历后会把 `{key}` 替换为字符串化的值。
-   * @param details - 可选的附加上下文（HTTP 响应详情、原始异常等），保存到 {@link details}。
+   * @param details - 可选的附加上下文（HTTP 响应详情、原始异常等），保存到 {@link ZentaoError.details | details}。
    */
   constructor(code: ErrorCode, replacements?: Record<string, string | number>, details?: unknown) {
     let message: string = ERRORS[code];

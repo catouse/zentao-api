@@ -594,8 +594,36 @@ Schema:
     },
     "acl": {
       "type": "string",
-      "description": "访问控制(open 公开 | private 私有)",
-      "defaultValue": "open"
+      "description": "访问控制(open 公开 | private 私有)"
+    },
+    "whitelist": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "白名单"
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "description": "权限组"
+    },
+    "PMT": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "规划负责人"
+    },
+    "code": {
+      "type": "string",
+      "description": "产品代号"
+    },
+    "status": {
+      "type": "string",
+      "description": "产品状态"
     }
   },
   "required": [
@@ -646,7 +674,18 @@ const result = await request("product/update", {
   "desc": "<string>",
   "QD": "<string>",
   "RD": "<string>",
-  "acl": "<string>"
+  "acl": "<string>",
+  "whitelist": [
+    "<string>"
+  ],
+  "groups": [
+    1
+  ],
+  "PMT": [
+    "<string>"
+  ],
+  "code": "<string>",
+  "status": "<string>"
 });
 ```
 ## 删除产品

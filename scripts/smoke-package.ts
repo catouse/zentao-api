@@ -81,23 +81,22 @@ assert(browserSubpathApi.VERSION === api.VERSION, 'Package ./browser VERSION doe
 const packDir = mkdtempSync(join(tmpdir(), 'zentao-api-package-smoke-'));
 let packedFiles: Set<string>;
 try {
-  const archive = join(packDir, 'package.tgz');
+  const archivePath = join(packDir, 'package.tgz');
   const pack = Bun.spawnSync({
-    cmd: ['bun', 'pm', 'pack', '--filename', archive, '--ignore-scripts', '--quiet'],
+    cmd: ['bun', 'pm', 'pack', '--filename', archivePath, '--ignore-scripts', '--quiet'],
     cwd: root,
   });
   assert(pack.exitCode === 0, `Bun package creation failed: ${new TextDecoder().decode(pack.stderr)}`);
-  const listing = Bun.spawnSync(['tar', '-tzf', archive]);
-  assert(listing.exitCode === 0, `Cannot inspect package: ${new TextDecoder().decode(listing.stderr)}`);
-  packedFiles = new Set(new TextDecoder().decode(listing.stdout).trim().split('\n')
-    .filter(file => !file.endsWith('/')).map(file => file.replace(/^package\//, '')));
+  const archive = new Bun.Archive(Bun.file(archivePath));
+  const files = await archive.files();
+  packedFiles = new Set(Array.from(files.keys(), file => file.replace(/^package\//, '')));
 
   // Self-import the packed subpath outside the repo, with no installed HTML parser or SDK dependencies.
-  const unpack = Bun.spawnSync(['tar', '-xzf', archive, '-C', packDir]);
-  assert(unpack.exitCode === 0, `Cannot extract package: ${new TextDecoder().decode(unpack.stderr)}`);
+  await archive.extract(packDir);
   const entry = join(packDir, 'package', 'url-smoke.mjs');
   writeFileSync(entry, [
-    "import { extractFileIdFromUrl, parseFileUrl } from 'zentao-api/url';",
+    "import { extractFileIdFromUrl, parseFileReference, parseFileUrl } from 'zentao-api/url';",
+    "if (parseFileReference('/file-ajaxQuery-Zy1hYmM=-doc-7--editor.html')?.gid !== 'abc') throw new Error('Missing document GID');",
     "if (extractFileIdFromUrl('/file-download-42.html') !== 42) throw new Error('Missing download ID');",
     "if (parseFileUrl('/file-read-42.PNG')?.extension !== 'png') throw new Error('Missing image extension');",
   ].join('\n'));
@@ -105,7 +104,7 @@ try {
   assert(run.exitCode === 0, `Standalone URL import failed: ${new TextDecoder().decode(run.stderr)}`);
   const bundle = await Bun.build({ entrypoints: [entry], target: 'browser', format: 'iife' });
   assert(bundle.success, `Standalone URL browser bundle failed: ${bundle.logs.join('\n')}`);
-  runInNewContext(await bundle.outputs[0].text(), { URL, URLSearchParams });
+  runInNewContext(await bundle.outputs[0].text(), { URL, URLSearchParams, atob, btoa });
 } finally {
   rmSync(packDir, { recursive: true, force: true });
 }

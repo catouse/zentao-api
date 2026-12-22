@@ -691,9 +691,7 @@ describe('builtin overrides (override.ts)', () => {
 
   test.each([
     ['product', 'create'],
-    ['product', 'update'],
     ['execution', 'create'],
-    ['execution', 'update'],
   ] as const)('%s/%s defaults acl to open', (moduleName, actionName) => {
     const properties = getModuleAction(moduleName, actionName)!.requestBody?.schema?.properties as Record<
       string,
@@ -1131,6 +1129,55 @@ describe('high-level request', () => {
     }
   });
 
+  test('matches document images to their original URLs by sourceId before picking Markdown content', async () => {
+    const first = 'image_A-1=';
+    const second = 'image_B-2=';
+    const path = `/zentao/file-ajaxQuery-${btoa('g-' + first)}-doc-7-${btoa(first)}-editor.html#g=${btoa(first)}`;
+    const query = `/zentao/index.php?m=file&f=ajaxQuery&fileID=${encodeURIComponent(btoa('g-' + second))}&objectType=doc&objectID=7&extra=editor`;
+    const html = `<div><img src="${query.replaceAll('&', '&amp;')}"><img src="/unrelated.png"><img src="${path}"></div>`;
+    const image = (sourceId: string, caption = '') => ({ flavour: 'affine:image', props: { sourceId, caption } });
+    const content = JSON.stringify([
+      image(first, 'First'),
+      { flavour: 'affine:paragraph', props: { text: 'Between' } },
+      image(second), image(first),
+    ]);
+    const doc = { id: 7, contentType: 'doc', content, html };
+    const calls: string[] = [];
+    const server = createMockServer(req => {
+      calls.push(new URL(req.url).pathname);
+      return Response.json({ status: 'success', doc });
+    });
+    try {
+      const client = new ZentaoClient(server.url.href);
+      const markdown = `![First](${path})\n\nBetween\n\n![](${query})\n\n![](${path})\n`;
+      const result = await request('doc/get', { docID: 7 }, { client });
+      expect(result.data).toEqual({ ...doc, content: markdown, rawContent: content });
+      expect((await request('doc/7', {}, { client, pick: ['content'] })).data).toEqual({ content: markdown });
+      expect(await request('doc/7', {}, { client, raw: true })).toEqual({ status: 'success', doc });
+      expect(calls).toEqual(Array(3).fill('/api.php/v2/doc/docs/7'));
+    } finally {
+      server.stop();
+    }
+  });
+
+  test('ignores malformed and unrelated image sources without losing valid images or text', async () => {
+    const path = '/file-read-42.png';
+    const content = JSON.stringify([
+      { flavour: 'affine:image', props: { sourceId: 'unresolved' } },
+      { flavour: 'affine:image', props: { sourceId: 'file:42' } },
+      { flavour: 'affine:paragraph', props: { text: 'Still here' } },
+    ]);
+    const html = `<img src="/file-ajaxQuery-%%-doc-8--editor.html#g=%%"><img src="javascript:evil#g=${btoa('unresolved')}"><img src="${path}">`;
+    const server = createMockServer(() => Response.json({ doc: { id: 8, contentType: 'doc', content, html } }));
+    try {
+      const client = new ZentaoClient(server.url.href);
+      const result = await request('doc/8', {}, { client, pick: ['content'] });
+      expect(result.data).toEqual({ content: `![](${path})\n\nStill here\n` });
+    } finally {
+      server.stop();
+    }
+  });
+
   test('leaves non-snapshot document content and existing raw content unchanged', async () => {
     const server = createMockServer(() =>
       Response.json({
@@ -1299,9 +1346,17 @@ describe('high-level request', () => {
             project: 0,
             execution: 0,
             story: 0,
+            assignedTo: 'dev',
+            mailto: 'qa,pm',
+            deadline: '2026-12-31',
+            os: 'linux,windows',
+            browser: ['chrome', 'firefox'],
+            relatedBug: '8,9',
             // 以下字段不在 update body schema 中，不应被带入 PUT。
             status: 'active',
             resolvedBy: 'admin',
+            uid: 'previous-upload',
+            files: [{ id: 42 }],
           },
         });
       }
@@ -1328,6 +1383,12 @@ describe('high-level request', () => {
         project: 0,
         execution: 0,
         story: 0,
+        assignedTo: 'dev',
+        mailto: ['qa', 'pm'],
+        deadline: '2026-12-31',
+        os: ['linux', 'windows'],
+        browser: ['chrome', 'firefox'],
+        relatedBug: ['8', '9'],
       });
       // schema 之外的字段不会被填充。
       expect(putBody).not.toHaveProperty('status');
@@ -1522,13 +1583,13 @@ describe('high-level request', () => {
     }
   });
 
-  test('autoFill keeps user-provided params.data fields over current values', async () => {
+  test.each(['object', 'JSON'])('autoFill respects explicit Bug edits and clears with %s data', async format => {
     let putBody: Record<string, unknown> | undefined;
     const server = createMockServer(async (req) => {
       if (req.method === 'GET') {
         return Response.json({
           status: 'success',
-          bug: { id: 7, title: 'old title', severity: 2, pri: 1 },
+          bug: { id: 7, title: 'old title', severity: 2, pri: 1, assignedTo: 'dev', mailto: 'qa,pm', deadline: '2026-12-31' },
         });
       }
       putBody = (await req.json()) as Record<string, unknown>;
@@ -1539,10 +1600,12 @@ describe('high-level request', () => {
       const client = new ZentaoClient({ baseUrl: server.url.toString() });
       setGlobalOptions({ client });
 
-      await request('bug/update', { id: 7, data: { severity: 4 } }, { autoFill: true });
+      const data = { severity: 4, mailto: [] };
+      await request('bug/update', {
+        id: 7, assignedTo: '', deadline: '', mailto: ['other'], data: format === 'JSON' ? JSON.stringify(data) : data,
+      }, { autoFill: true });
 
-      // params.data 中的 severity 优先于现值，未传的 title/pri 用现值补齐。
-      expect(putBody).toMatchObject({ title: 'old title', severity: 4, pri: 1 });
+      expect(putBody).toEqual({ title: 'old title', severity: 4, pri: 1, assignedTo: '', deadline: '', mailto: [] });
     } finally {
       server.stop();
     }
