@@ -107,8 +107,33 @@ const task = await request('task/create', {
 已有任务通过 `task/update` 的 `execution` 字段移到同一项目下的其他执行。当前账号需要有原执行和目标执行的访问权限。
 
 ```ts
-await request('task/update', { taskID: 42, execution: 34 });
+await request('task/update', { taskID: 42, execution: 34 }, { autoFill: true });
 ```
+
+`autoFill` 会用任务的现值补齐其他字段，见[只更新部分字段](./installation.md#只更新部分字段)。
+
+## 登记和修正任务工时
+
+`effort/list` 根据 `taskID` 返回全部有效工时，默认按记录 ID 降序排列。`effort/get`、`effort/update`、`effort/delete` 使用工时记录 ID。
+
+```ts
+await request('effort/create', {
+  taskID: 42, date: '2026-05-06', work: '联调登录接口', consumed: 1.25, left: 3,
+});
+const logs = await request('effort/list', { taskID: 42 });
+
+// 确认要修正的是工时记录 123，再仅修改工作内容。
+await request('effort/update', { id: 123, work: '联调登录和注销接口' }, { autoFill: true });
+const revised = await request('effort/123');
+```
+
+一次登记多条时，使用 `effort/batchCreate` 并传 `{ taskID, efforts: [{ date, work, consumed, left }, ...] }`。以上操作适用于开源版 22.0、Biz 12.7.1、Max 8.0、IPD 5.0 及各系列更高版本。
+
+禅道会根据工时记录重新计算任务消耗和状态。对单人任务，最新记录的 `left` 会影响任务当前剩余工时。登记时填写 `0` 可能完成任务，删除最后一条记录可能让任务恢复为未开始。请在调用 `effort/delete` 前核对工时记录 ID。
+
+Biz 12.7.1 的任务工时删除接口会因剩余工时的返回类型报错。SDK 在该版本使用 `DELETE /efforts/{effortID}`，需要日志删除权限。删除最后一条工时后，任务消耗归零，状态和剩余工时可能保留原值。
+
+`task/start` 和 `task/finish` 都支持显式传入 `left`。在开源版 22.2、Biz 12.7.1 和 IPD 6.1 的单人任务上，完成后通过 `task/get` 仍可读到传入的 `left`，自动生成的完成日志将剩余工时记为 `0`。要登记尚未完成的工作，请用 `effort/create`。
 
 ## 研发需求评审
 
@@ -124,6 +149,39 @@ await request('story/review', { storyID: 17, result: 'pass' }, { client: reviewe
 有待明确的需求用 `clarify`。拒绝首版需求时传 `result: 'reject'` 和 `closedReason`，原因为 `duplicate` 时再传目标需求 ID `duplicateStory`。撤销变更版本用 `revert`。多人评审时，每个账号提交自己的结论，可用 `story/get` 查看需求当前状态。
 
 省略 `assignedTo`、`pri` 或 `estimate` 时，SDK 会先读一次需求详情，保留缺省字段的当前值。显式传齐这三个字段时只发送评审请求。`reviewedDate` 默认为客户端当前本地时间，也可显式传入。
+
+## 管理用例库
+
+`caselib/list` 返回当前账号可见的库名和 ID。`caselib/browse` 分页返回指定库中的用例。库内模块可通过 `caselib/modules` 查询，无需先查产品模块。用例库支持开源版 22.0、Biz 12.7.1、Max 8.0、IPD 5.0 及各系列更高版本。
+
+用例库与测试套件共用 ID 空间。编辑或删除库、创建或导入用例前，SDK 会先核对目标库是否有效。批量写入只核对一次，启用 `autoFill` 的编辑会复用库详情。
+
+```ts
+const libraries = await request('caselib/list');
+const library = await request('caselib/12');
+const cases = await request('caselib/browse', { libID: 12, pageID: 1, recPerPage: 20 });
+
+await request('caselib/update', { id: 12, name: '移动端回归' }, { autoFill: true });
+await request('caselib/createCase', {
+  libID: 12, title: '保存设置', type: 'feature',
+  steps: ['修改语言', '保存'], expects: ['可选中文', '显示保存成功'],
+});
+await request('caselib/import', {
+  libID: 12,
+  cases: [
+    { title: '正常登录', type: 'feature', steps: ['输入正确的账号和密码'], expects: ['进入首页'] },
+    { title: '密码错误', type: 'feature', steps: ['输入错误的密码'], expects: ['提示密码错误'] },
+  ],
+});
+```
+
+`caselib/import` 只新增结构化用例。请先把 Excel 等文件解析成 `cases` 数组。无步骤的用例也可使用 `caselib/batchCreateCase`。保存后通过 `caselib/browse` 查询用例 ID，用 `caselib/viewCase` 读取步骤，用 `testcase/update` 和 `testcase/delete` 编辑或删除用例。
+
+`createCase` 和 `import` 默认把每条步骤作为独立步骤。需要分组时，可传 `steps: ['登录', '输入密码', '提交', '退出']`、`stepType: ['group', 'item', 'item', 'step']` 和 `expects: ['', '密码已隐藏', '进入首页', '返回登录页']`。分组行的预期结果留空，两个子步骤的编号为 `1.1` 和 `1.2`。
+
+开源版的文件导入依赖网页上传会话，SDK 会先校验所有行，再按顺序调用 `createCase`。中途失败会停止，已保存的用例不会回滚。可从失败响应的 `raw.confirmed` 或传输异常的 `details.confirmed` 查看已确认条数。请先通过 `caselib/browse` 核对，再补充未保存的用例。商业版通过 `showImport` 一次提交所有行。
+
+`caselib/create` 在部分版本会收到空响应。SDK 会比较创建前后的库列表来确认新增 ID。若 `writeOutcome` 为 `unknown`，请先查询库列表再决定是否重试。
 
 ## 测试单关联用例并指派执行人
 
@@ -257,7 +315,7 @@ await request('bug/update', {
   id: 46,
   uid,
   steps: `<img src="file:${uploaded.data!.id}" alt="复现截图">`,
-}, { client });
+}, { client, autoFill: true });
 ```
 
 也可以直接使用底层客户端。它会自动识别 `FormData`、`Blob`、`ArrayBuffer`、`URLSearchParams` 等原生请求体；普通对象默认按 JSON 发送。

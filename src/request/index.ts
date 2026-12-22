@@ -15,7 +15,9 @@ import type {
   WorkHourSettings,
 } from '../types/index.js';
 import { findModuleAction, getModule } from '../modules/query.js';
-import type { BuiltinActionMeta, BuiltinModuleName } from '../modules/generated.js';
+import type { BuiltinActionMeta as GeneratedActionMeta } from '../modules/generated.js';
+import type { CaselibAction } from '../modules/caselib.js';
+import type { EffortAction } from '../modules/effort.js';
 import { explicitBodyFieldSource, parseRequestData, resolveActionRequest } from '../modules/resolve.js';
 import { isRecord } from '../utils/object.js';
 import { prepareActionBody } from './prepare-body.js';
@@ -32,6 +34,11 @@ interface RequestAttempt extends WriteAttempt {
   releaseFileBatch?: () => void;
 }
 
+type BuiltinActionMeta = GeneratedActionMeta & {
+  caselib: { [A in CaselibAction as A['name']]: A };
+  effort: { [A in EffortAction as A['name']]: A };
+};
+type BuiltinModuleName = keyof BuiltinActionMeta;
 type BuiltinActionName<M extends BuiltinModuleName> = Extract<keyof BuiltinActionMeta[M], string>;
 type BuiltinListRequestName = BuiltinModuleName;
 type BuiltinTextActionName = 'story/submitReview' | 'story/review' | 'testtask/linkCase' | 'testtask/batchAssign';

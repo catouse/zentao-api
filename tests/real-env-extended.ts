@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
-import type { ResponseData } from '../src/index';
+import { getGlobalOptions, type ResponseData } from '../src/index';
+import { supportsCaselibAcl } from '../src/modules/caselib';
 
 type API = `${string}/${string}`;
 type Params = Record<string, unknown>;
@@ -41,6 +42,107 @@ export function registerExtendedRealEnvTests(ctx: RealEnvContext): void {
   const scopedLookup = (api: API, field: string, value: string): Lookup => ({
     requestName: api, params: { projectID: project(), browseType: 'all', recPerPage: 1000 }, field, value,
   });
+
+  test('manages a case library and imports cases with steps', async () => {
+    const version = (await getGlobalOptions().client!.getZentaoConfig()).version;
+    const access = supportsCaselibAcl(version) ? { acl: 'private', whitelist: [account()] } : {};
+    const library = { name: name() + ' library', desc: 'Temporary library', ...access };
+    const libID = await createTracked('caselib/create', library, 'caselib/delete');
+    contains(await getList('caselib/list'), libID);
+    const renamed = library.name + ' updated';
+    await call('caselib/update', { id: libID, ...library, name: renamed });
+    const detail = await getRecord('caselib/get', libID);
+    expect(detail).toMatchObject({ name: renamed, desc: library.desc });
+    if (access.acl) expect(detail.acl).toBe(access.acl);
+    contains(await getList('caselib/modules', { libID }), 0);
+    const cases = [];
+    for (const action of ['createCase', 'batchCreateCase', 'import'] as const) {
+      const title = name() + ' ' + action;
+      const row = { title, type: 'feature', pri: 2, ...(action === 'batchCreateCase' ? {} : {
+        steps: ['Form', 'Open', 'Save', 'Close'], expects: ['', 'Ready', 'Done', 'Closed'],
+        stepType: ['group', 'item', 'item', 'step'],
+      }) };
+      const id = await createTracked(`caselib/${action}`, { libID, ...(action === 'createCase' ? row : { cases: [row] }) },
+        'testcase/delete', { requestName: 'caselib/browse', params: { libID }, field: 'title', value: title });
+      cases.push(id);
+      const detail = record((await call('caselib/viewCase', { caseID: id })).data);
+      expect(detail.title).toBe(title);
+      expect(Number(detail.lib)).toBe(libID);
+      if (action !== 'batchCreateCase') {
+        expect(detail.steps).toMatchObject([
+          { name: '1', type: 'group', desc: 'Form' }, { name: '1.1', type: 'item', desc: 'Open', expect: 'Ready' },
+          { name: '1.2', type: 'item', desc: 'Save', expect: 'Done' }, { name: '2', type: 'step', desc: 'Close', expect: 'Closed' },
+        ]);
+      }
+    }
+    const rows = await getList('caselib/browse', { libID });
+    for (const id of cases) {
+      contains(rows, id);
+      await deleteTracked('testcase/delete', id);
+    }
+    await deleteTracked('caselib/delete', libID);
+  }, 60000);
+
+  test('records, revises and deletes task efforts independently of task transitions', async () => {
+    const taskID = await createTracked('task/create', {
+      executionID: execution(), name: name() + ' efforts', type: 'devel', assignedTo: account(), estimate: 9,
+    }, 'task/delete');
+    expect(await getList('effort/list', { taskID })).toEqual([]);
+    const first = { date: date(0), work: name() + ' first', consumed: 1.25, left: 7.75 };
+    const id = await createTracked('effort/create', { taskID, ...first }, 'effort/delete', {
+      requestName: 'effort/list', params: { taskID }, field: 'work', value: first.work,
+    });
+    const detail = await getRecord('effort/get', id);
+    expect(detail).toMatchObject({ work: first.work, account: account(), date: first.date });
+    expect(Number(detail.objectID)).toBe(taskID);
+    expect(Number(detail.left)).toBe(first.left);
+    expect(Number(detail.consumed)).toBe(first.consumed);
+    const efforts = [
+      { date: date(0), work: name() + ' second', consumed: 0.5, left: 7.25 },
+      { date: date(0), work: name() + ' third', consumed: 1.25, left: 6 },
+    ];
+    await call('effort/batchCreate', { taskID, efforts });
+    const rows = await getList('effort/list', { taskID });
+    const added = rows.filter(row => efforts.some(e => e.work === row.work)).map(row => positiveID(row.id));
+    for (const effortID of added) track('effort/delete', effortID);
+    expect(added).toHaveLength(2);
+    expect(rows.map(row => row.work)).toEqual([efforts[1].work, efforts[0].work, first.work]);
+    const edited = { ...first, work: name() + ' revised', consumed: 1.5, left: 7.5 };
+    await call('effort/update', { id, ...edited });
+    expect((await getRecord('effort/get', id)).work).toBe(edited.work);
+    const task = await getRecord('task/get', taskID);
+    expect(Number(task.consumed)).toBe(3.25);
+    expect(Number(task.left)).toBe(6);
+    for (const effortID of [...added, id]) await deleteTracked('effort/delete', effortID);
+    await deleteTracked('task/delete', taskID);
+  }, 60000);
+
+  test('distinguishes explicit task left from the generated finish effort', async () => {
+    const taskID = await createTracked('task/create', {
+      executionID: execution(), name: name() + ' finish left', type: 'devel', assignedTo: account(), estimate: 9,
+    }, 'task/delete');
+    const realStarted = date(0) + ' 00:00:00';
+    const start = name() + ' start';
+    const finish = name() + ' finish';
+    await call('task/start', { id: taskID, realStarted, consumed: 1, left: 6, comment: start });
+    const startLog = (await getList('effort/list', { taskID })).find(row => row.work === start);
+    const startID = positiveID(startLog?.id);
+    track('effort/delete', startID);
+    expect(Number(startLog?.left)).toBe(6);
+    await call('task/finish', {
+      id: taskID, currentConsumed: 1, realStarted, finishedDate: realStarted, left: 4.5, comment: finish,
+    });
+    const finishLog = (await getList('effort/list', { taskID })).find(row => row.work === finish);
+    const finishID = positiveID(finishLog?.id);
+    track('effort/delete', finishID);
+    const task = await getRecord('task/get', taskID);
+    expect(task.status).toBe('done');
+    expect(Number(task.left)).toBe(4.5);
+    expect(Number(finishLog?.left)).toBe(0);
+    await deleteTracked('effort/delete', finishID);
+    await deleteTracked('effort/delete', startID);
+    await deleteTracked('task/delete', taskID);
+  }, 60000);
 
   test('creates and updates a product application', async () => {
     const title = `${name()} extra application`;
