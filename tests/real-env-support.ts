@@ -1,3 +1,6 @@
+import { getModuleAction } from '../src/index';
+import { positiveID } from '../src/request/write-outcome';
+
 export interface RealEnvRuntimeOptions {
   keepTestData: boolean;
 }
@@ -82,7 +85,27 @@ export function createRealEnvCoverage(actions: readonly string[]) {
   };
 }
 
-export interface RealEnvResource { requestName: `${string}/${string}`; id: number }
+export interface RealEnvResource {
+  requestName: `${string}/${string}`;
+  id: number;
+  createdBy?: `${string}/${string}`;
+}
+
+/** Only this run's project fixtures, with references removed before their documents. */
+export function projectDocumentCleanup(resources: readonly RealEnvResource[]): RealEnvResource[] {
+  const order = [
+    'baseline/create', 'nc/createProject', 'nc/createExecution', 'deliverable/create',
+    'doc/createProjectDoc', 'doc/createProjectModule', 'doc/createProjectLib',
+  ];
+  return order.flatMap(action => resources.filter(resource => resource.createdBy === action));
+}
+
+export function assertTemporaryProjectLibrary(lib: Record<string, unknown>, id: number, projectID: number, marker: string) {
+  if (positiveID(lib.id) !== id || positiveID(lib.project) !== projectID || (lib.main !== 0 && lib.main !== '0')
+    || !marker || typeof lib.name !== 'string' || !lib.name.startsWith(`${marker} `)) {
+    throw new Error(`Cannot verify temporary non-main library #${id} in project #${projectID}.`);
+  }
+}
 
 /** Keep cleaning after a failed deletion, including the product at the end of the dependency chain. */
 export async function cleanupRealEnvResources(
@@ -103,6 +126,29 @@ export async function cleanupRealEnvResources(
     }
   }
   return { errors, remaining };
+}
+
+export function ticketActivationCount(ticket: Record<string, unknown>): number {
+  const value = ticket.activatedCount;
+  const count = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+  if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) {
+    throw new Error('ticket/get did not return a non-negative integer activatedCount.');
+  }
+  return count;
+}
+
+export async function resolveProductWorkflow(
+  version: string,
+  getList: (name: 'workflowgroup/productOptions') => Promise<Record<string, unknown>[]>,
+): Promise<{ workflowGroup?: number }> {
+  if (!getModuleAction('workflowgroup', 'productOptions', { version })) return {};
+  // The SDK already filters out paused and exclusive workflows and orders eligible IDs ascending.
+  const options = await getList('workflowgroup/productOptions');
+  for (const option of options) {
+    const workflowGroup = positiveID(option.id);
+    if (workflowGroup) return { workflowGroup };
+  }
+  throw new Error('Cannot create the temporary product. No enabled, non-exclusive product workflow is available to this account.');
 }
 
 export function resolveRealEnvWorkflowGroup(

@@ -18,9 +18,13 @@ import { registerExtendedRealEnvTests } from './real-env-extended';
 import {
   createRealEnvLogger,
   cleanupRealEnvResources,
+  projectDocumentCleanup,
+  assertTemporaryProjectLibrary,
   type RealEnvResource,
   resolveRealEnvRuntimeOptions,
+  resolveProductWorkflow,
   resolveRealEnvWorkflowGroup,
+  ticketActivationCount,
   createRealEnvCoverage,
   formatRealEnvError,
   validateRealEnvResponse,
@@ -30,7 +34,7 @@ const ENV_FILES = ['.env.local', 'env.local'] as const;
 let runtimeOptions = resolveRealEnvRuntimeOptions();
 const logger = createRealEnvLogger();
 const coverage = createRealEnvCoverage(getModuleNames().flatMap(name => getModule(name)!.actions.map(action => `${name}/${action.name}`)));
-const extraCreated: { requestName: `${string}/${string}`; id: number }[] = [];
+const extraCreated: RealEnvResource[] = [];
 const retainedResources: { api: string; id?: number; name?: string; reason: string }[] = [];
 const listParams = { recPerPage: 1000, pageID: 1 };
 
@@ -265,15 +269,17 @@ async function apiRequest(
   label: string,
   requestName: `${string}/${string}`,
   params: Record<string, unknown> = {},
+  options: Pick<RequestOptions, 'autoFill'> = {},
 ): Promise<ResponseData> {
   logger.step(label, { api: requestName, ...summarizeParams(params) });
   const [moduleName, actionName] = requestName.split('/');
   const action = getModuleAction(moduleName, actionName)!;
   let route: string | undefined;
   try {
-    const command = resolveActionRequest(moduleName, action, params);
+    // Route logging must not validate an incomplete body before autoFill reads the detail.
+    const command = resolveActionRequest(moduleName, options.autoFill ? { ...action, requestBody: undefined } : action, params);
     route = `${action.method?.toUpperCase()} ${command.path.replace(/\/\d+(?=\/|$)/g, '/{id}')}`;
-    const response = await request(requestName, params, requestOptions);
+    const response = await request(requestName, params, { ...requestOptions, ...options });
     validateRealEnvResponse(response, action.resultType === 'list' ? 'list' : action.method === 'get' ? action.resultType : undefined);
     coverage.record(requestName, 'success', route);
     logger.result(summarizeResponse(response));
@@ -296,6 +302,16 @@ async function createTracked(
   lookup?: LookupByField,
 ): Promise<number> {
   const moduleName = deleteName.split('/')[0];
+  if (!lookup && requestName === 'doc/createProjectLib') {
+    lookup = { requestName: 'doc/projectLibs', params: { projectID: requireProjectID() }, field: 'name', value: String(params.name) };
+  }
+  if (!lookup && (requestName === 'doc/createProjectModule' || requestName === 'doc/createProjectDoc')) {
+    const doc = requestName === 'doc/createProjectDoc';
+    lookup = {
+      requestName: doc ? 'doc/projectDocs' : 'doc/projectModules', params: { projectID: requireProjectID(), libID: params.libID },
+      field: doc ? 'title' : 'name', value: String(doc ? params.title : params.name),
+    };
+  }
   if (!lookup && moduleName !== 'doc' && moduleName !== 'workflow' && !deleteName.endsWith('Module')) {
     lookup = {
       requestName: moduleName === 'todo' ? 'my/todos' : `${moduleName}/list`,
@@ -310,14 +326,14 @@ async function createTracked(
   }
   try {
     const id = await createEntity(requestName, requestName, params, undefined, lookup);
-    extraCreated.push({ requestName: deleteName, id });
+    extraCreated.push({ requestName: deleteName, id, createdBy: requestName });
     return id;
   } catch (error) {
     // A failed response can follow a successful write. Recover only this run's uniquely named fixture for cleanup.
     if (lookup) {
       try {
         const id = await findCreatedID(lookup);
-        if (id) extraCreated.push({ requestName: deleteName, id });
+        if (id) extraCreated.push({ requestName: deleteName, id, createdBy: requestName });
       } catch (lookupError) {
         logger.info('Could not recover the created fixture for cleanup', { api: requestName, name: lookup.value, error: (lookupError as Error).message });
       }
@@ -326,11 +342,19 @@ async function createTracked(
   }
 }
 
+async function removeResource({ requestName, id, createdBy }: RealEnvResource): Promise<void> {
+  if (createdBy === 'doc/createProjectLib') {
+    assertTemporaryProjectLibrary(await getRecord('doc/getLib', id), id, requireProjectID(), productName);
+  }
+  await apiRequest(`Cleanup ${requestName}`, requestName, { id });
+}
+
 async function deleteTracked(requestName: `${string}/${string}`, id: number): Promise<void> {
   if (runtimeOptions.keepTestData) return;
-  await call(requestName, { id });
   const index = extraCreated.findIndex(item => item.requestName === requestName && item.id === id);
-  if (index >= 0) extraCreated.splice(index, 1);
+  if (index < 0) return;
+  await removeResource(extraCreated[index]);
+  extraCreated.splice(index, 1);
 }
 
 async function getRecord(requestName: `${string}/${string}`, id: number): Promise<Record<string, unknown>> {
@@ -436,13 +460,14 @@ const executionEndDate = dateAfter(14);
 describe('real ZenTao product API', () => {
   beforeAll(async () => {
     productName = `zentao-api-real-${randomUUID().slice(0, 8)}`;
+    const workflow = await resolveProductWorkflow((await client!.getZentaoConfig()).version, getList);
     const lookup: LookupByField = {
       requestName: 'product/list', params: { ...listParams, browseType: 'all', orderBy: 'id_desc' },
       field: 'name', value: productName,
     };
     try {
       productID = await createEntity('Create temporary product', 'product/create', {
-        name: productName, type: 'normal', acl: 'open',
+        name: productName, type: 'normal', acl: 'open', ...workflow,
       }, undefined, lookup);
     } catch (error) {
       productID ??= await findCreatedID(lookup).catch(() => undefined);
@@ -475,8 +500,9 @@ describe('real ZenTao product API', () => {
       }
 
       logger.info('Cleaning up real environment test data', summarizeCreatedData());
-      const cleanup = await cleanupRealEnvResources(resources, async ({ requestName, id }) => {
-        try { await apiRequest(`Cleanup ${requestName}`, requestName, { id }); }
+      const cleanup = await cleanupRealEnvResources(resources, async resource => {
+        const { requestName, id } = resource;
+        try { await removeResource(resource); }
         catch (error) {
           if (!['epic/delete', 'requirement/delete'].includes(requestName)
             || !(error as Error).message.includes('Missing required parameter: storyID')) throw error;
@@ -1192,19 +1218,38 @@ describe('real ZenTao product API', () => {
     expect((await getRecord('task/get', taskID)).status).toBe('doing');
   }, 60000);
 
+  async function renameTicket(id: number, title: string, before: Record<string, unknown>) {
+    const count = ticketActivationCount(before);
+    await apiRequest('Change only the ticket title', 'ticket/update', { id, title }, { autoFill: true });
+    const updated = await getRecord('ticket/get', id);
+    expect(updated.title).toBe(title);
+    expect(ticketActivationCount(updated)).toBe(count);
+  }
+
   for (const moduleName of ['feedback', 'ticket'] as const) {
     test(`${moduleName} CRUD and close/activate transitions`, async () => {
       const body = { product: requireProductID(), title: `${productName} ${moduleName}`, module: await getSupportModuleID(),
         type: moduleName === 'feedback' ? 'story' : 'code', desc: 'Temporary customer request', assignedTo: actorAccount, openedBuild: ['trunk'] };
       const id = await createTracked(`${moduleName}/create`, body, `${moduleName}/delete`);
-      expect((await getRecord(`${moduleName}/get`, id)).title).toBe(body.title);
-      await call(`${moduleName}/update`, { id, ...body, title: `${body.title} updated` });
-      expect((await getRecord(`${moduleName}/get`, id)).title).toBe(`${body.title} updated`);
+      const initial = await getRecord(`${moduleName}/get`, id);
+      expect(initial.title).toBe(body.title);
+      const title = `${body.title} updated`;
+      if (moduleName === 'ticket') {
+        await renameTicket(id, title, initial);
+      } else {
+        await call('feedback/update', { id, ...body, title });
+        expect((await getRecord('feedback/get', id)).title).toBe(title);
+      }
       expectListContainsID(await getList(`${moduleName}/list`, { productID: requireProductID() }), id);
       await call(`${moduleName}/close`, { id, closedReason: 'refuse', comment: 'Close temporary request' });
       expect((await getRecord(`${moduleName}/get`, id)).status).toBe('closed');
       await call(`${moduleName}/activate`, { id, assignedTo: actorAccount, comment: 'Reactivate temporary request' });
-      expect((await getRecord(`${moduleName}/get`, id)).status).not.toBe('closed');
+      const activated = await getRecord(`${moduleName}/get`, id);
+      expect(activated.status).not.toBe('closed');
+      if (moduleName === 'ticket') {
+        expect(ticketActivationCount(activated)).toBeGreaterThan(0);
+        await renameTicket(id, `${body.title} reactivated`, activated);
+      }
       await deleteTracked(`${moduleName}/delete`, id);
       if (!runtimeOptions.keepTestData) expectListExcludesID(await getList(`${moduleName}/list`, { productID: requireProductID() }), id);
     }, 60000);
@@ -1227,6 +1272,16 @@ describe('real ZenTao product API', () => {
       }, 60000);
     }
   }
+
+  test('explicitly changes the activation count of a separate ticket', async () => {
+    const body = { product: requireProductID(), title: `${productName} activation count`, module: await getSupportModuleID(),
+      type: 'code', desc: 'Temporary activation count check', assignedTo: actorAccount, openedBuild: ['trunk'] };
+    const id = await createTracked('ticket/create', body, 'ticket/delete');
+    const activatedCount = ticketActivationCount(await getRecord('ticket/get', id)) + 1;
+    await call('ticket/update', { id, ...body, activatedCount });
+    expect(ticketActivationCount(await getRecord('ticket/get', id))).toBe(activatedCount);
+    await deleteTracked('ticket/delete', id);
+  }, 60000);
 
   test('todo CRUD through the personal work list', async () => {
     const body = { date: dateAfter(0), type: 'custom', name: `${productName} todo`, begin: '0900', end: '0930', assignedTo: actorAccount, desc: 'Temporary todo' };
@@ -1340,6 +1395,8 @@ describe('real ZenTao product API', () => {
   });
 
   test('closes the temporary execution, project and product after all dependent scenarios', async () => {
+    // A closed project rejects library deletion. Leave any failed cleanup registered for afterAll.
+    for (const { requestName, id } of projectDocumentCleanup(extraCreated)) await deleteTracked(requestName, id);
     await getList('story/list', { projectID: requireProjectID(), browseType: 'allstory' });
     await getList('execution/projectExecutions', { projectID: requireProjectID(), browseType: 'all' });
     await call('execution/close', { id: requireExecutionID(), realEnd: dateAfter(0), comment: 'Temporary lifecycle completed' });
