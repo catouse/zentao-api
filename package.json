@@ -1,6 +1,6 @@
 {
   "name": "zentao-api",
-  "version": "0.9.13",
+  "version": "0.9.14",
   "type": "module",
   "description": "Browser and Node.js SDK for ZenTao API",
   "license": "MIT",
