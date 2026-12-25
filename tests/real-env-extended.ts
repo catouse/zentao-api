@@ -1,17 +1,20 @@
-import { expect, test } from 'bun:test';
+import { expect } from 'bun:test';
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { getGlobalOptions, type ResponseData } from '../src/index';
 import { supportsCaselibAcl } from '../src/modules/caselib';
+import { deliverableOption, RealEnvBlocked } from './real-env-support';
 
 type API = `${string}/${string}`;
 type Params = Record<string, unknown>;
 interface Lookup { requestName: API; params: Params; field: string; value: string }
 interface RealEnvContext {
+  test(name: string, run: () => Promise<void>, timeout: number): void;
+  requireAction(module: string, action: string): void;
   call(name: API, params?: Params): Promise<ResponseData>;
   raw(name: API, params: Params): Promise<unknown>;
   getList(name: API, params?: Params): Promise<Params[]>;
   getRecord(name: API, id: number): Promise<Params>;
-  createTracked(name: API, params: Params, cleanup: API, lookup?: Lookup): Promise<number>;
+  createTracked(name: API, params: Params, cleanup: API | undefined, lookup?: Lookup): Promise<number>;
   deleteTracked(name: API, id: number): Promise<void>;
   track(name: API, id: number): void;
   retain(resource: { api: string; id?: number; name?: string }): void;
@@ -38,7 +41,7 @@ function contains(items: Params[], id: number): void {
 
 /** Additional scenarios use the same temporary product and the same cleanup/coverage recorder. */
 export function registerExtendedRealEnvTests(ctx: RealEnvContext): void {
-  const { call, raw, getList, getRecord, createTracked, deleteTracked, track, retain, product, project, execution, name, account, date } = ctx;
+  const { test, call, raw, getList, getRecord, createTracked, deleteTracked, track, retain, product, project, execution, name, account, date } = ctx;
   const scopedLookup = (api: API, field: string, value: string): Lookup => ({
     requestName: api, params: { projectID: project(), browseType: 'all', recPerPage: 1000 }, field, value,
   });
@@ -144,14 +147,23 @@ export function registerExtendedRealEnvTests(ctx: RealEnvContext): void {
     await deleteTracked('task/delete', taskID);
   }, 60000);
 
+  let application: { id: number; name: string } | undefined;
   test('creates and updates a product application', async () => {
     const title = `${name()} extra application`;
-    const response = await call('system/create', { productID: product(), name: title, integrated: 0, children: [] });
-    const systems = await getList('system/list', { productID: product() });
-    const id = positiveID((response.data as Params)?.id ?? systems.find(item => item.name === title)?.id);
-    retain({ api: 'system/create', id, name: title });
+    const id = await createTracked('system/create', { productID: product(), name: title, integrated: 0, children: [] }, undefined,
+      { requestName: 'system/list', params: { productID: product() }, field: 'name', value: title });
+    expect((await getList('system/list', { productID: product() })).find(item => Number(item.id) === id)?.name).toBe(title);
     await call('system/update', { id, name: `${title} updated`, children: [] });
     expect((await getList('system/list', { productID: product() })).find(item => Number(item.id) === id)?.name).toBe(`${title} updated`);
+    application = { id, name: `${title} updated` };
+  }, 60000);
+
+  test('reads the temporary application by ID and verifies its product', async () => {
+    if (!application) throw new RealEnvBlocked('The temporary application was not prepared.');
+    ctx.requireAction('system', 'get');
+    const detail = await getRecord('system/get', application.id);
+    expect(Number(detail.product)).toBe(product());
+    expect(detail.name).toBe(application.name);
   }, 60000);
 
   for (const api of ['issue/create', 'risk/create', 'project/createRisk'] as const) {
@@ -162,11 +174,15 @@ export function registerExtendedRealEnvTests(ctx: RealEnvContext): void {
         ? { objectID: project(), title, type: 'code', severity: 3, pri: 3, execution: execution(), owner: account(), assignedTo: account() }
         : { projectID: project(), project: project(), name: title, execution: execution(), impact: 1, probability: 1, pri: 3,
           source: 'team', category: 'technical', strategy: 'acceptance', identifiedDate: date(0), assignedTo: account() };
-      const response = await call(api, body);
+      const field = module === 'issue' ? 'title' : 'name';
+      const id = await createTracked(api, body, undefined, scopedLookup(
+        module === 'issue' ? 'issue/projectIssues' : 'risk/projectRisks', field, title,
+      ));
+      const detail = await getRecord(`${module}/get`, id);
+      expect(detail[field]).toBe(title);
+      expect(Number(detail.project)).toBe(project());
       const items = await getList(`${module}/list`);
-      const id = positiveID((response.data as Params)?.id ?? items.find(item => (item.name ?? item.title) === title)?.id);
-      retain({ api, id, name: title });
-      expect((await getRecord(`${module}/get`, id))[module === 'issue' ? 'title' : 'name']).toBe(title);
+      contains(items, id);
       for (const scope of ['project', 'execution'] as const) {
         contains(await getList(`${module}/${scope}${module === 'issue' ? 'Issues' : 'Risks'}`, {
           [`${scope}ID`]: scope === 'project' ? project() : execution(),
@@ -242,23 +258,32 @@ export function registerExtendedRealEnvTests(ctx: RealEnvContext): void {
   }, 60000);
 
   let deliverableID: number | undefined;
+  let deliverableBlock = 'The project deliverable could not be created and verified.';
+  function requireDeliverable(): number {
+    if (!deliverableID) throw new RealEnvBlocked(deliverableBlock);
+    return deliverableID;
+  }
   test('submits a temporary document as a project deliverable', async () => {
-    const options = record((await call('deliverable/options', { projectID: project() })).data);
-    const definitionID = positiveID(Object.keys(options)[0]);
+    const definitionID = deliverableOption((await call('deliverable/options', { projectID: project() })).data);
+    if (!definitionID) {
+      deliverableBlock = `No deliverable options are available for project #${project()}.`;
+      throw new RealEnvBlocked(deliverableBlock);
+    }
     const title = `${name()} deliverable`;
     const libID = await createTracked('doc/createProjectLib', { projectID: project(), name: title, acl: 'default' }, 'doc/deleteLib');
     const docID = await createTracked('doc/createProjectDoc', { projectID: project(), libID, title, content: 'Temporary deliverable content', contentType: 'doc' }, 'doc/delete');
-    deliverableID = await createTracked('deliverable/create', { projectID: project(), deliverable: definitionID, sourceType: 'project', sourceID: project(),
+    const id = await createTracked('deliverable/create', { projectID: project(), deliverable: definitionID, sourceType: 'project', sourceID: project(),
       doc: { [definitionID]: { doc: [docID], docVersion: [1], name: [title] } } }, 'deliverable/delete',
     { requestName: 'deliverable/list', params: { projectID: project(), browseType: 'normal' }, field: 'title', value: title });
-    expect(Number((await getRecord('deliverable/get', deliverableID)).project)).toBe(project());
-    contains(await getList('deliverable/list', { projectID: project() }), deliverableID);
+    expect(Number((await getRecord('deliverable/get', id)).project)).toBe(project());
+    contains(await getList('deliverable/list', { projectID: project() }), id);
+    deliverableID = id;
   }, 60000);
 
   for (const scope of ['project', 'execution'] as const) {
     test(`nonconformity CRUD in the temporary ${scope}`, async () => {
       const body = { [`${scope}ID`]: scope === 'project' ? project() : execution(), execution: execution(),
-        data: { deliverable: positiveID(deliverableID) }, objectType: 'deliverable', title: `${name()} ${scope} nonconformity`, severity: 3, type: 'process' };
+        data: { deliverable: requireDeliverable() }, objectType: 'deliverable', title: `${name()} ${scope} nonconformity`, severity: 3, type: 'process' };
       const id = await createTracked(scope === 'project' ? 'nc/createProject' : 'nc/createExecution', body, 'nc/delete', scopedLookup('nc/list', 'title', body.title));
       expect((await getRecord('nc/get', id)).title).toBe(body.title);
       await call('nc/update', { id, ...body, title: `${body.title} updated`, assignedTo: account(), deadline: date(7) });
@@ -271,7 +296,7 @@ export function registerExtendedRealEnvTests(ctx: RealEnvContext): void {
 
   test('baseline CRUD for the temporary deliverable', async () => {
     const title = `${name()} baseline`;
-    const body = { projectID: project(), title, version: '1.0', category: [String(positiveID(deliverableID))] };
+    const body = { projectID: project(), title, version: '1.0', category: [String(requireDeliverable())] };
     const id = await createTracked('baseline/create', body, 'baseline/delete', scopedLookup('baseline/list', 'title', title));
     expect((await getRecord('baseline/get', id)).title).toBe(title);
     await call('baseline/update', { id, ...body, title: `${title} updated`, version: '1.1' });

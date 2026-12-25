@@ -1,5 +1,6 @@
 import { getModuleAction } from '../src/index';
 import { positiveID } from '../src/request/write-outcome';
+import { isRecord } from '../src/utils/object';
 
 export interface RealEnvRuntimeOptions {
   keepTestData: boolean;
@@ -42,9 +43,20 @@ export function formatRealEnvError(error: unknown): string {
   } catch { return message; }
 }
 
+export function deliverableOption(data: unknown): number | undefined {
+  if (Array.isArray(data) && !data.length) return undefined;
+  if (!isRecord(data)) throw new Error('Expected a deliverable ID map or an empty array.');
+  const keys = Object.keys(data);
+  for (const key of keys) {
+    if (!/^[1-9]\d*$/.test(key) || !positiveID(key)) throw new Error(`Invalid deliverable definition ID "${key}".`);
+    if (typeof data[key] !== 'string') throw new Error(`Invalid name for deliverable definition #${key}.`);
+  }
+  return keys.length ? Number(keys[0]) : undefined;
+}
+
 export function validateRealEnvResponse(
   response: { status: string; message?: string; data?: unknown },
-  resultType?: 'list' | 'object' | 'text',
+  resultType?: 'list' | 'object' | 'text' | 'deliverableOptions',
 ): void {
   if (response.status !== 'success') throw new Error(response.message ?? 'ZenTao API returned failure.');
   if (response.data && typeof response.data === 'object' && 'result' in response.data && response.data.result === 'fail') {
@@ -54,6 +66,7 @@ export function validateRealEnvResponse(
     const text = response.data.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
     throw new Error(`Expected JSON API response, got an HTML/error page: ${text.slice(Math.max(0, text.lastIndexOf('ERROR:')), Math.max(0, text.lastIndexOf('ERROR:')) + 600)}`);
   }
+  if (resultType === 'deliverableOptions') deliverableOption(response.data);
   if (resultType === 'list' && !Array.isArray(response.data)) {
     throw new Error('Expected API data to be an array.');
   }
@@ -62,9 +75,36 @@ export function validateRealEnvResponse(
   }
 }
 
+export class RealEnvBlocked extends Error {
+  override name = 'Blocked';
+}
+
+interface RealEnvScenario {
+  name: string;
+  outcome: 'success' | 'fail' | 'blocked';
+  reason?: string;
+}
+
 export function createRealEnvCoverage(actions: readonly string[]) {
   const calls: { action: string; outcome: 'success' | 'fail'; route?: string; error?: string }[] = [];
+  const scenarios: RealEnvScenario[] = [];
   return {
+    scenario(name: string, run: () => Promise<void>) {
+      // Register up front so a setup failure does not leave an empty report.
+      const scenario: RealEnvScenario = { name, outcome: 'blocked', reason: 'Scenario did not run.' };
+      scenarios.push(scenario);
+      return async () => {
+        try {
+          await run();
+          scenario.outcome = 'success';
+          delete scenario.reason;
+        } catch (error) {
+          scenario.outcome = error instanceof RealEnvBlocked ? 'blocked' : 'fail';
+          scenario.reason = formatRealEnvError(error);
+          throw error;
+        }
+      };
+    },
     record(action: string, outcome: 'success' | 'fail', route?: string, error?: string) {
       if (!actions.includes(action)) throw new Error(`Unregistered API action: ${action}`);
       calls.push({ action, outcome, route, error });
@@ -80,6 +120,7 @@ export function createRealEnvCoverage(actions: readonly string[]) {
         untested: actions.filter(action => !successful.includes(action) && !failed.includes(action)).sort(),
         routes: [...new Set(calls.filter(call => call.outcome === 'success' && call.route).map(call => call.route!))].sort(),
         calls,
+        scenarios,
       };
     },
   };
@@ -89,6 +130,34 @@ export interface RealEnvResource {
   requestName: `${string}/${string}`;
   id: number;
   createdBy?: `${string}/${string}`;
+  taskID?: number;
+}
+
+export interface RetainedResource {
+  api: string;
+  id?: number;
+  name?: string;
+  marker: string;
+  productID?: number;
+  projectID?: number;
+  executionID?: number;
+  testtaskID?: number;
+  caseID?: number;
+  reason: string;
+}
+
+export function testRunQuery(tables: Record<string, unknown>[], testtaskID: number, caseID: number): string {
+  const names = tables.map(row => row.name).filter(name => typeof name === 'string' && /^(?:[a-zA-Z0-9_]+_)?testrun$/.test(name));
+  if (names.length !== 1) throw new RealEnvBlocked('Could not identify a unique test run table for assignment verification.');
+  if (!positiveID(testtaskID) || !positiveID(caseID)) throw new Error('Expected positive test task and case IDs.');
+  return `SELECT id, task, \`case\`, assignedTo FROM \`${names[0]}\` WHERE task = ${testtaskID} AND \`case\` = ${caseID}`;
+}
+
+export function transitionEffortIDs(rows: Record<string, unknown>[], taskID: number, comment: string): number[] {
+  return rows.flatMap(row => {
+    const id = positiveID(row.id);
+    return id && row.objectType === 'task' && positiveID(row.objectID) === taskID && row.work === comment ? [id] : [];
+  });
 }
 
 /** Only this run's project fixtures, with references removed before their documents. */
@@ -148,7 +217,7 @@ export async function resolveProductWorkflow(
     const workflowGroup = positiveID(option.id);
     if (workflowGroup) return { workflowGroup };
   }
-  throw new Error('Cannot create the temporary product. No enabled, non-exclusive product workflow is available to this account.');
+  throw new RealEnvBlocked('Cannot create the temporary product. No enabled, non-exclusive product workflow is available to this account.');
 }
 
 export function resolveRealEnvWorkflowGroup(

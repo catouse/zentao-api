@@ -6,7 +6,11 @@ import {
   resolveProductWorkflow,
   resolveRealEnvWorkflowGroup,
   ticketActivationCount,
+  testRunQuery,
+  transitionEffortIDs,
   createRealEnvCoverage,
+  deliverableOption,
+  RealEnvBlocked,
   cleanupRealEnvResources,
   projectDocumentCleanup,
   assertTemporaryProjectLibrary,
@@ -34,6 +38,62 @@ describe('real environment test support', () => {
     expect(() => validateRealEnvResponse({ status: 'success', data: { result: 'fail', message: 'denied' } })).toThrow('result=fail');
     expect(() => validateRealEnvResponse({ status: 'success', data: [] }, 'list')).not.toThrow();
     expect(() => validateRealEnvResponse({ status: 'success', data: { content: '<p>Document content</p>' } }, 'object')).not.toThrow();
+  });
+
+  test('only deliverable options accept either empty collection and select an ID from the project map', () => {
+    for (const data of [{}, []]) {
+      expect(() => validateRealEnvResponse({ status: 'success', data }, 'deliverableOptions')).not.toThrow();
+      expect(deliverableOption(data)).toBeUndefined();
+    }
+    expect(() => validateRealEnvResponse({ status: 'success', data: [] }, 'object')).toThrow('an object');
+    expect(deliverableOption({ 75: 'Design' })).toBe(75);
+    for (const data of [[{ id: 2 }], null, 1, 'wrong', { 0: 'None' }, { 3: 'Test', bad: 'Bad' }, { 5: {} },
+      { '3.5': 'Invalid' }, { '9007199254740992': 'Invalid' }]) {
+      expect(() => validateRealEnvResponse({ status: 'success', data }, 'deliverableOptions')).toThrow('deliverable');
+    }
+    expect(() => validateRealEnvResponse({ status: 'success', data: '<p>error</p>' }, 'deliverableOptions')).toThrow('HTML');
+    expect(() => validateRealEnvResponse({ status: 'fail', message: 'denied', data: [] }, 'deliverableOptions')).toThrow('denied');
+  });
+
+  test('distinguishes blocked scenarios from failed checks and successful calls', async () => {
+    const coverage = createRealEnvCoverage(['deliverable/options', 'deliverable/create']);
+    coverage.record('deliverable/options', 'success');
+    const read = coverage.scenario('read options', async () => {});
+    const create = coverage.scenario('create', async () => { throw new RealEnvBlocked('no options'); });
+    const verify = coverage.scenario('read back', async () => { throw new Error('wrong ID'); });
+    coverage.scenario('requires setup', async () => {});
+    await read();
+    await expect(create()).rejects.toThrow('no options');
+    await expect(verify()).rejects.toThrow('wrong ID');
+    expect(coverage.report()).toMatchObject({
+      successful: ['deliverable/options'], untested: ['deliverable/create'],
+      scenarios: [
+        { name: 'read options', outcome: 'success' }, { name: 'create', outcome: 'blocked', reason: 'no options' },
+        { name: 'read back', outcome: 'fail', reason: 'wrong ID' },
+        { name: 'requires setup', outcome: 'blocked', reason: 'Scenario did not run.' },
+      ],
+    });
+  });
+
+  test('inspects only the exact test task and case in a uniquely identified test run table', () => {
+    const tables = [{ name: 'app_task' }, { name: 'app_testrun' }];
+    expect(testRunQuery(tables, 123, 456)).toBe(
+      'SELECT id, task, `case`, assignedTo FROM `app_testrun` WHERE task = 123 AND `case` = 456',
+    );
+    for (const options of [[], [{ name: 'other.testrun' }], [...tables, { name: 'other_testrun' }]]) {
+      expect(() => testRunQuery(options, 123, 456)).toThrow(RealEnvBlocked);
+    }
+    expect(() => testRunQuery(tables, 0, 456)).toThrow('positive');
+    expect(() => testRunQuery(tables, 123, Number.NaN)).toThrow('positive');
+  });
+
+  test('only tracks generated efforts for the specified task and this run’s comment', () => {
+    const work = 'run-123 task/finish #17';
+    const effort = { id: '32', objectType: 'task', objectID: '17', work };
+    expect(transitionEffortIDs([
+      effort, { ...effort, id: 33, objectID: 18 }, { ...effort, id: 34, work: 'older run' },
+      { ...effort, id: 35, objectType: 'bug' }, { ...effort, id: 0 },
+    ], 17, work)).toEqual([32]);
   });
 
   test('reports every registered action and never hides a failed attempt', () => {
