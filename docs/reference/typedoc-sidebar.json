@@ -248,6 +248,10 @@
         "link": "/reference/type-aliases/ExportedModuleDefinition.md"
       },
       {
+        "text": "FieldDisplayLevel",
+        "link": "/reference/type-aliases/FieldDisplayLevel.md"
+      },
+      {
         "text": "FileBindingOptions",
         "link": "/reference/type-aliases/FileBindingOptions.md"
       },
@@ -392,6 +396,10 @@
       {
         "text": "ERRORS",
         "link": "/reference/variables/ERRORS.md"
+      },
+      {
+        "text": "FieldDisplayLevel",
+        "link": "/reference/variables/FieldDisplayLevel.md"
       },
       {
         "text": "VERSION",

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
+import { afterEach, describe, expect, expectTypeOf, mock, spyOn, test } from 'bun:test';
 import {
+  FieldDisplayLevel,
   ZentaoClient,
   defineModuleActions,
   defineModules,
@@ -15,6 +16,7 @@ import {
   type ModuleAction,
   type ModuleActionRequestCallback,
   type ModuleDefinition,
+  type ObjectProp,
   type RequestOptions,
 } from '../src/index';
 import { resetModuleDefinitions } from '../src/modules/registry';
@@ -191,7 +193,17 @@ describe('module registry', () => {
     expect(getModuleAction('execution', 'executionMembers')!.pagerGetter).toBeUndefined();
   });
 
+  test('FieldDisplayLevel exposes the existing numeric visibility levels', () => {
+    expectTypeOf<FieldDisplayLevel>().toEqualTypeOf<1 | 2 | 3>();
+    expectTypeOf<ObjectProp['visibility']>().toEqualTypeOf<FieldDisplayLevel | undefined>();
+    expect(FieldDisplayLevel).toEqual({ Core: 1, Common: 2, Extended: 3 });
+    expect(getObjectProps('user').account.visibility).toBe(FieldDisplayLevel.Core);
+    expect(getObjectProps('bug').steps.visibility).toBe(FieldDisplayLevel.Common);
+    expect(getObjectProps('user').resetToken.visibility).toBe(FieldDisplayLevel.Extended);
+  });
+
   test('getObjectProps returns labeled property definitions for builtin object modules', () => {
+    const levels = Object.values(FieldDisplayLevel);
     const objectModules = [
       'user', 'program', 'product', 'project', 'execution', 'productplan',
       'story', 'epic', 'requirement', 'bug', 'caselib', 'testcase', 'task', 'effort',
@@ -206,13 +218,11 @@ describe('module registry', () => {
         const path = `${name}.${field}`;
         expect(prop.label.length, path).toBeGreaterThan(0);
         expect(prop.type, path).toBeDefined();
-        expect([1, 2, 3], path).toContain(prop.visibility ?? 0);
+        expect(prop.visibility, path).toBeOneOf(levels);
         if (prop.type === 'enum') expect(prop.enumValues?.length, path).toBeGreaterThan(0);
       }
     }
     expect(getObjectProps('product').projects).toMatchObject({ label: '关联项目数', type: 'number' });
-    expect(getObjectProps('user').account.visibility).toBe(1);
-    expect(getObjectProps('user').resetToken.visibility).toBe(3);
     expect(getObjectProps('file').size.type).toBe('number');
     expect(getObjectProps('task').estimate.type).toBe('number');
     expect(getObjectProps('caselib').desc.textType).toBe('html');

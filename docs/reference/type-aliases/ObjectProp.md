@@ -17,4 +17,4 @@
 | <a id="property-objectprops"></a> `objectProps?` | `Record`\<`string`, `ObjectProp`\> | 对象 |
 | <a id="property-texttype"></a> `textType?` | `"plain"` \| `"html"` \| `"markdown"` | 文本格式。html 也用于标记支持 HTML 写入的混合格式正文。 |
 | <a id="property-type"></a> `type?` | `"text"` \| `"number"` \| `"array"` \| `"object"` \| `"enum"` \| `"any"` | 字段的业务类型。number 包含接口以十进制字符串返回的数值，混合类型见 description。 |
-| <a id="property-visibility"></a> `visibility?` | `2` \| `1` \| `3` | 展示优先级。1 为标识、名称、状态等核心信息，2 为默认列表和详情常用字段，3 为辅助字段。 |
+| <a id="property-visibility"></a> `visibility?` | [`FieldDisplayLevel`](FieldDisplayLevel.md) | 建议展示级别，取值见 [FieldDisplayLevel](../variables/FieldDisplayLevel.md)。该值不决定字段的访问权限。 |

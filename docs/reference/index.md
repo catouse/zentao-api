@@ -72,6 +72,7 @@
 | [ErrorCode](type-aliases/ErrorCode.md) | SDK 已知错误码，对应 [ERRORS](variables/ERRORS.md) 的 key。 |
 | [ExportedModuleAction](type-aliases/ExportedModuleAction.md) | 导出的模块动作定义。 |
 | [ExportedModuleDefinition](type-aliases/ExportedModuleDefinition.md) | 导出的模块定义。 |
+| [FieldDisplayLevel](type-aliases/FieldDisplayLevel.md) | [ObjectProp.visibility](type-aliases/ObjectProp.md#property-visibility) 的可选级别。 |
 | [FileBindingOptions](type-aliases/FileBindingOptions.md) | 附件绑定能力查询使用的版本和配置读取选项。显式 version 优先于全局版本，forceRefreshConfig 优先使用站点实际版本。 |
 | [FileCreateParams](type-aliases/FileCreateParams.md) | `request("file/create")` 的参数。 |
 | [FileReferenceSource](type-aliases/FileReferenceSource.md) | ID、链接或本地解析结果。传入已解析的引用时，ID 均属于当前客户端的站点。 |
@@ -112,6 +113,7 @@
 | ------ | ------ |
 | [BUILD](variables/BUILD.md) | 构建标识，由构建脚本通过 `__ZENTAO_API_BUILD__` 注入。 |
 | [ERRORS](variables/ERRORS.md) | SDK 已知错误码到默认消息的映射表。 |
+| [FieldDisplayLevel](variables/FieldDisplayLevel.md) | 对象字段的展示级别。数值越小，展示优先级越高。 |
 | [VERSION](variables/VERSION.md) | SDK 版本号，由构建脚本通过 `__ZENTAO_API_VERSION__` 注入。 |
 | [ZENTAO\_PROFILES\_STORAGE\_KEY](variables/ZENTAO_PROFILES_STORAGE_KEY.md) | 浏览器环境下用于在 `localStorage` 中保存 profile 数据的 key。 |
 
