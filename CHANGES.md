@@ -1,5 +1,19 @@
 # 变更日志
 
+## 0.9.15 - 2026-12-27
+
+### 新增
+
+- SDK 导出 `FieldDisplayLevel` 常量和同名类型，可用 `Core`（1）、`Common`（2）和 `Extended`（3）区分核心、常用和扩展字段。`ObjectProp.visibility` 仍为可选属性，取值不变。
+
+### 测试
+
+- 验证 `FieldDisplayLevel` 的类型和数值与原有展示级别一致，覆盖内置对象的字段定义。
+
+### 文档
+
+- 补充用 `getObjectProps()` 和 `FieldDisplayLevel` 筛选核心和常用字段的示例。
+
 ## 0.9.14 - 2026-12-25
 
 ### 修复
