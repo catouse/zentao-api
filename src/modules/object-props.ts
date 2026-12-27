@@ -1,8 +1,15 @@
-export type ObjectPropVisibilityEssential = 1; // 必要字段，比如对象的 ID、名称、状态、优先级等
-export type ObjectPropVisibilityCommon    = 2; // 常用字段，比如对象的创建时间、更新时间、描述等
-export type ObjectPropVisibilityUncommon  = 3; // 不常用字段，比如对象的关联对象 ID、访问日志等
-/** @inline */
-export type ObjectPropVisibility = ObjectPropVisibilityEssential | ObjectPropVisibilityCommon | ObjectPropVisibilityUncommon;
+/** 对象字段的展示级别。数值越小，展示优先级越高。 */
+export const FieldDisplayLevel = {
+    /** 核心字段，如 ID、名称和状态。 */
+    Core: 1,
+    /** 常用字段，如描述和创建时间。 */
+    Common: 2,
+    /** 扩展字段，如访问日志。 */
+    Extended: 3,
+} as const;
+
+/** {@link ObjectProp.visibility} 的可选级别。 */
+export type FieldDisplayLevel = typeof FieldDisplayLevel[keyof typeof FieldDisplayLevel];
 
 /** 禅道对象的字段定义。 */
 export type ObjectProp = {
@@ -20,8 +27,8 @@ export type ObjectProp = {
     example?: unknown,
     /** 描述 */
     description?: string,
-    /** 展示优先级。1 为标识、名称、状态等核心信息，2 为默认列表和详情常用字段，3 为辅助字段。 */
-    visibility?: ObjectPropVisibility,
+    /** 建议展示级别，取值见 {@link FieldDisplayLevel}。该值不决定字段的访问权限。 */
+    visibility?: FieldDisplayLevel,
 }
 
 export const objectProps: Record<string, Record<string, ObjectProp>> = {

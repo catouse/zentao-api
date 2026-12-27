@@ -1,4 +1,4 @@
-export type { ObjectProp } from './modules/object-props.js';
+export { FieldDisplayLevel, type ObjectProp } from './modules/object-props.js';
 export {
   iteratePages,
   request,

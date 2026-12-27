@@ -6,6 +6,7 @@
 
 ```ts
 import {
+  FieldDisplayLevel,
   getModule,
   getModuleAction,
   getModuleActionParams,
@@ -16,8 +17,12 @@ import {
 const modules = getModuleNames();
 const action = getModuleAction('bug', 'create');
 const params = getModuleActionParams('bug', 'create');
-const steps = getObjectProps('bug').steps; // { label: '重现步骤', type: 'text', textType: 'html', visibility: 2 }
+const props = getObjectProps('bug');
+const maxLevel: FieldDisplayLevel = FieldDisplayLevel.Common;
+const fields = Object.keys(props).filter(key => (props[key].visibility ?? FieldDisplayLevel.Extended) <= maxLevel);
 ```
+
+`getObjectProps()` 返回的 `visibility` 表示建议展示级别。用 `FieldDisplayLevel.Core`（1）、`Common`（2）、`Extended`（3）分别表示核心、常用和扩展字段。上例选取核心和常用字段，将未标注级别的字段按扩展字段处理。
 
 传入 `version` 可以只查询该禅道版本支持的内容：
 
