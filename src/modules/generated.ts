@@ -16616,6 +16616,1038 @@ export const BUILTIN_MODULES = [
         ],
     },
 
+    /* 代码库空间模块 */
+    {
+        name: 'space',
+        display: '代码库空间',
+        description: '代码库空间管理，支持获取代码库空间列表、获取代码库空间成员列表、创建代码库空间、获取代码库空间详情、修改代码库空间、删除代码库空间、移除代码库空间成员、维护代码库空间成员',
+        actions: [
+            {
+                name: 'list',
+                minVersion: ['22.7', 'biz13.7', 'max8.7', 'ipd5.7'],
+                display: '获取代码库空间列表',
+                type: 'list',
+                method: 'get',
+                path: '/spaces',
+                resultType: 'list',
+                resultObjectType: 'space',
+                pagerGetter: 'pager',
+                resultGetter: 'spaces',
+                params: [
+                    {
+                        "name": "pageID",
+                        "type": "number",
+                        "defaultValue": 1,
+                        "description": "页码，从 1 开始的正整数"
+                    },
+                    {
+                        "name": "recPerPage",
+                        "type": "number",
+                        "defaultValue": 20,
+                        "description": "每页条数，范围 1～100"
+                    }
+                ],
+                description: '需 space.browse 权限，按空间 ID 降序排列；先按当前用户权限过滤，再分页。',
+            }, {
+                name: 'members',
+                minVersion: ['23.1', 'biz14.1', 'max9.1', 'ipd6.1'],
+                display: '获取代码库空间成员列表',
+                type: 'list',
+                method: 'get',
+                path: '/spaces/{spaceID}/members',
+                resultType: 'list',
+                resultObjectType: 'spacemember',
+                resultGetter: 'members',
+                pathParams: {
+                    spaceID: '空间ID',
+                },
+                description: '返回管理员和普通成员。id 是行号，移除成员时使用 account。',
+            }, {
+                name: 'create',
+                minVersion: ['23.1', 'biz14.1', 'max9.1', 'ipd6.1'],
+                display: '创建代码库空间',
+                type: 'create',
+                method: 'post',
+                path: '/spaces',
+                resultType: 'object',
+                resultObjectType: 'space',
+                requestBody: {
+                    required: true,
+                    type: 'object',
+                    schema: {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string",
+                                "description": "空间名称，去除首尾空白后不能为空。"
+                            },
+                            "code": {
+                                "type": "string",
+                                "description": "空间唯一标识，去除首尾空白后不能为空，不允许包含大写字母。"
+                            },
+                            "manager": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "uniqueItems": true,
+                                "description": "管理员账号数组，账号必须有效且未删除、不能重复，创建者会自动加入管理员。"
+                            },
+                            "desc": {
+                                "type": "string",
+                                "default": "",
+                                "description": "空间描述，默认空字符串。"
+                            },
+                            "acl": {
+                                "type": "string",
+                                "enum": [
+                                    "open",
+                                    "private"
+                                ],
+                                "default": "open",
+                                "description": "访问控制可选 open（公开）和 private（私有），默认 open。"
+                            },
+                            "auth": {
+                                "type": "string",
+                                "enum": [
+                                    "extend",
+                                    "reset"
+                                ],
+                                "default": "extend",
+                                "description": "权限模式可选 extend（继承全局）和 reset（独立授权）。默认 extend。"
+                            }
+                        },
+                        "required": [
+                            "name",
+                            "code"
+                        ],
+                        "example": {
+                            "name": "研发空间",
+                            "code": "dev",
+                            "manager": [
+                                "alice"
+                            ],
+                            "desc": "研发团队代码库空间",
+                            "acl": "private",
+                            "auth": "extend"
+                        }
+                    },
+                },
+                description: '创建者会自动成为空间管理员。空间代号必须唯一，创建后不可更改。',
+            }, {
+                name: 'get',
+                minVersion: ['23.1', 'biz14.1', 'max9.1', 'ipd6.1'],
+                display: '获取代码库空间详情',
+                type: 'get',
+                method: 'get',
+                path: '/spaces/{spaceID}',
+                resultType: 'object',
+                resultObjectType: 'space',
+                resultGetter: 'space',
+                pathParams: {
+                    spaceID: '空间ID',
+                },
+                description: '返回空间信息和账号列表，manager 为管理员，member 为普通成员。',
+            }, {
+                name: 'update',
+                minVersion: ['23.1', 'biz14.1', 'max9.1', 'ipd6.1'],
+                display: '修改代码库空间',
+                type: 'update',
+                method: 'put',
+                path: '/spaces/{spaceID}',
+                resultType: 'object',
+                resultObjectType: 'space',
+                pathParams: {
+                    spaceID: '空间ID',
+                },
+                requestBody: {
+                    required: true,
+                    type: 'object',
+                    schema: {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string",
+                                "description": "空间名称。"
+                            },
+                            "code": {
+                                "type": "string",
+                                "description": "空间唯一标识，创建后不可修改，可省略或传入当前值。"
+                            },
+                            "manager": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "uniqueItems": true,
+                                "description": "管理员账号数组，账号必须有效且未删除、不能重复。"
+                            },
+                            "desc": {
+                                "type": "string",
+                                "description": "空间描述。"
+                            },
+                            "acl": {
+                                "type": "string",
+                                "enum": [
+                                    "open",
+                                    "private"
+                                ],
+                                "description": "访问控制可选 open（公开）和 private（私有）。"
+                            },
+                            "auth": {
+                                "type": "string",
+                                "enum": [
+                                    "extend",
+                                    "reset"
+                                ],
+                                "description": "权限模式可选 extend（继承全局）和 reset（独立授权）。"
+                            }
+                        },
+                        "required": [
+                            "name"
+                        ],
+                        "example": {
+                            "name": "研发空间",
+                            "code": "dev",
+                            "manager": [
+                                "alice"
+                            ],
+                            "desc": "更新后的空间描述",
+                            "acl": "private",
+                            "auth": "extend"
+                        }
+                    },
+                },
+                description: '空间代号只能沿用原值。需要保留未传字段时，可设置 autoFill 为 true。',
+            }, {
+                name: 'delete',
+                minVersion: ['23.1', 'biz14.1', 'max9.1', 'ipd6.1'],
+                display: '删除代码库空间',
+                type: 'delete',
+                method: 'delete',
+                path: '/spaces/{spaceID}',
+                resultType: 'object',
+                resultObjectType: 'space',
+                pathParams: {
+                    spaceID: '空间ID',
+                },
+                description: '空间中仍有代码库或制品库时无法删除。',
+            }, {
+                name: 'removeMember',
+                minVersion: ['23.1', 'biz14.1', 'max9.1', 'ipd6.1'],
+                display: '移除代码库空间成员',
+                type: 'delete',
+                method: 'delete',
+                path: '/spaces/{spaceID}/members/{account}',
+                resultType: 'object',
+                resultObjectType: null,
+                pathParams: {
+                    spaceID: '空间ID',
+                    account: '普通成员账号',
+                },
+                description: '移除普通成员及其在该空间的权限组和代码库成员关系，保留空间管理员。',
+            }, {
+                name: 'manageMembers',
+                minVersion: ['23.1', 'biz14.1', 'max9.1', 'ipd6.1'],
+                display: '维护代码库空间成员',
+                type: 'action',
+                method: 'put',
+                path: '/spaces/{spaceID}/members',
+                resultType: 'object',
+                resultObjectType: null,
+                pathParams: {
+                    spaceID: '空间ID',
+                },
+                requestBody: {
+                    required: true,
+                    type: 'object',
+                    schema: {
+                        "type": "object",
+                        "properties": {
+                            "account": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "uniqueItems": true,
+                                "description": "成员账号数组，按行与 role、group、repo 对应，账号必须有效且未删除。"
+                            },
+                            "role": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string",
+                                    "enum": [
+                                        "member"
+                                    ]
+                                },
+                                "description": "成员角色数组，只能为 member，空间管理员不能通过该接口维护。"
+                            },
+                            "group": {
+                                "type": "array",
+                                "items": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                    },
+                                    "uniqueItems": true
+                                },
+                                "description": "每行成员所属权限组 ID 数组，ID 必须存在于当前空间且不能重复。"
+                            },
+                            "repo": {
+                                "type": "array",
+                                "items": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                    },
+                                    "uniqueItems": true
+                                },
+                                "description": "每行成员可访问代码库 ID 数组，ID 必须对应当前空间的私有代码库且不能重复。"
+                            }
+                        },
+                        "required": [
+                            "account",
+                            "role",
+                            "group",
+                            "repo"
+                        ],
+                        "example": {
+                            "account": [
+                                "dev1",
+                                "dev2"
+                            ],
+                            "role": [
+                                "member",
+                                "member"
+                            ],
+                            "group": [
+                                [
+                                    3
+                                ],
+                                []
+                            ],
+                            "repo": [
+                                [
+                                    5
+                                ],
+                                []
+                            ]
+                        }
+                    },
+                },
+                description: '提交完整的普通成员名单，未列出的普通成员将被移除。account、role、group 和 repo 的下标一一对应，每个成员的权限组和私有代码库分别用 ID 数组表示。管理员不受影响。',
+            }
+        ],
+    },
+
+    /* 代码库模块 */
+    {
+        name: 'repo',
+        display: '代码库',
+        description: '代码库管理，支持获取空间下的代码库列表、获取代码库列表、获取代码库 Webhook 列表、获取代码库 Webhook 执行日志、创建代码库、创建代码库分支、导入代码库、创建代码库 Webhook、获取代码提交详情、编辑代码库、修改代码库 Webhook、删除代码库',
+        actions: [
+            {
+                name: 'list',
+                minVersion: ['22.7', 'biz13.7', 'max8.7', 'ipd5.7'],
+                display: '获取空间下的代码库列表',
+                type: 'list',
+                method: 'get',
+                path: '/spaces/{spaceID}/repos',
+                resultType: 'list',
+                resultObjectType: 'repo',
+                pagerGetter: 'pager',
+                resultGetter: 'repos',
+                pathParams: {
+                    "spaceID": "代码库空间 ID，正整数"
+                },
+                params: [
+                    {
+                        "name": "pageID",
+                        "type": "number",
+                        "defaultValue": 1,
+                        "description": "页码，从 1 开始的正整数"
+                    },
+                    {
+                        "name": "recPerPage",
+                        "type": "number",
+                        "defaultValue": 20,
+                        "description": "每页条数，范围 1～100"
+                    },
+                    {
+                        "name": "orderBy",
+                        "type": "string",
+                        "defaultValue": "id_desc",
+                        "description": "排序方式",
+                        "options": [
+                            {
+                                "value": "id_asc",
+                                "label": "ID 升序"
+                            },
+                            {
+                                "value": "id_desc",
+                                "label": "ID 降序"
+                            },
+                            {
+                                "value": "name_asc",
+                                "label": "名称升序"
+                            },
+                            {
+                                "value": "name_desc",
+                                "label": "名称降序"
+                            }
+                        ]
+                    }
+                ],
+                description: '需 repo.maintain 权限及空间访问权限，独立授权空间另需空间内的 repo.maintain 权限。仅返回未删除、非导入中且当前用户可访问的代码库；url.http、url.ssh 可能缺省，克隆地址保持服务端原值。',
+            }, {
+                name: 'listAll',
+                minVersion: ['23.1', 'biz14.1', 'max9.1', 'ipd6.1'],
+                display: '获取代码库列表',
+                type: 'list',
+                method: 'get',
+                path: '/repos',
+                resultType: 'list',
+                resultObjectType: 'repo',
+                pagerGetter: 'pager',
+                resultGetter: 'repoList',
+                params: [
+                    {
+                        name: 'spaceID',
+                        required: false,
+                        type: 'number',
+                        description: '代码库空间 ID，正整数；省略时返回当前用户可见的所有代码库。',
+                    },
+                    {
+                        name: 'pageID',
+                        required: false,
+                        type: 'number',
+                        description: '页码，默认 1，必须大于 0。',
+                        defaultValue: '1',
+                    },
+                    {
+                        name: 'recPerPage',
+                        required: false,
+                        type: 'number',
+                        description: '每页记录数，默认 20，范围 1～100。',
+                        defaultValue: '20',
+                    },
+                    {
+                        name: 'orderBy',
+                        required: false,
+                        type: 'string',
+                        description: '排序方式，默认 id_desc',
+                        defaultValue: 'id_desc',
+                        options: [
+                            { value: 'id_asc', label: 'ID 升序' },
+                            { value: 'id_desc', label: 'ID 降序' },
+                            { value: 'name_asc', label: '名称升序' },
+                            { value: 'name_desc', label: '名称降序' },
+                        ],
+                    },
+                ],
+                description: '分页返回当前用户可见的代码库，可传 spaceID 限定空间。需要克隆地址时，使用 repo/list 查询指定空间。',
+            }, {
+                name: 'webhooks',
+                minVersion: ['23.1', 'biz14.1', 'max9.1', 'ipd6.1'],
+                display: '获取代码库 Webhook 列表',
+                type: 'list',
+                method: 'get',
+                path: '/repos/{repoID}/webhooks',
+                resultType: 'list',
+                resultObjectType: 'webhook',
+                pagerGetter: 'pager',
+                resultGetter: 'webhooks',
+                pathParams: {
+                    repoID: '代码库 ID，正整数',
+                },
+                params: [
+                    {
+                        name: 'orderBy',
+                        required: false,
+                        type: 'string',
+                        description: '排序字段和方向，格式为 name_asc、status_desc、latestStatus_asc、createdDate_desc 或 editedDate_desc，默认 createdDate_desc。',
+                        defaultValue: 'createdDate_desc',
+                    },
+                    {
+                        name: 'recPerPage',
+                        required: false,
+                        type: 'number',
+                        description: '每页记录数，默认 20。',
+                        defaultValue: '20',
+                    },
+                    {
+                        name: 'pageID',
+                        required: false,
+                        type: 'number',
+                        description: '页码，默认 1。',
+                        defaultValue: '1',
+                    },
+                ],
+                description: '分页返回 Webhook 摘要，包括启用状态和最近一次执行结果。',
+            }, {
+                name: 'webhookLogs',
+                minVersion: ['23.1', 'biz14.1', 'max9.1', 'ipd6.1'],
+                display: '获取代码库 Webhook 执行日志',
+                type: 'list',
+                method: 'get',
+                path: '/repos/{repoID}/webhooks/{webhookID}/executions',
+                resultType: 'list',
+                resultObjectType: 'webhooklog',
+                pagerGetter: 'pager',
+                resultGetter: 'logs',
+                pathParams: {
+                    repoID: '代码库 ID，正整数',
+                    webhookID: 'Webhook ID，正整数',
+                },
+                params: [
+                    {
+                        name: 'orderBy',
+                        required: false,
+                        type: 'string',
+                        description: '排序字段和方向，支持 createdDate、result、triggerType 与 asc/desc，默认 created_desc。',
+                        defaultValue: 'created_desc',
+                    },
+                    {
+                        name: 'recPerPage',
+                        required: false,
+                        type: 'number',
+                        description: '每页记录数，默认 20。',
+                        defaultValue: '20',
+                    },
+                    {
+                        name: 'pageID',
+                        required: false,
+                        type: 'number',
+                        description: '页码，默认 1。',
+                        defaultValue: '1',
+                    },
+                ],
+                description: '返回执行时间、触发事件、耗时、结果和 HTTP 状态等摘要信息。',
+            }, {
+                name: 'create',
+                minVersion: ['22.7', 'biz13.7', 'max8.7', 'ipd5.7'],
+                display: '创建代码库',
+                type: 'create',
+                method: 'post',
+                path: '/repos',
+                resultType: 'object',
+                resultObjectType: 'repo',
+                requestBody: {
+                    "required": true,
+                    "mediaType": "application/json",
+                    "schema": {
+                        "type": "object",
+                        "required": [
+                            "space",
+                            "product",
+                            "name"
+                        ],
+                        "example": {
+                            "space": 10,
+                            "product": [
+                                12
+                            ],
+                            "name": "demo"
+                        },
+                        "properties": {
+                            "space": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "description": "代码库空间 ID，使用 JSON 数字；字段名为 space"
+                            },
+                            "product": {
+                                "type": "array",
+                                "minItems": 1,
+                                "items": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                },
+                                "description": "关联产品 ID 的非空正整数数组，例如 [12]；不接受字符串元素或逗号分隔字符串"
+                            },
+                            "name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "pattern": "^[A-Za-z_][A-Za-z0-9_.-]*$",
+                                "description": "去除首尾空白后，以英文字母或下划线开头，后续仅允许英文字母、数字、下划线、连字符和点"
+                            },
+                            "desc": {
+                                "type": "string",
+                                "defaultValue": "",
+                                "description": "代码库描述；可选字段使用默认值时应省略，不传 null"
+                            },
+                            "acl": {
+                                "type": "string",
+                                "defaultValue": "open",
+                                "options": [
+                                    {
+                                        "value": "open",
+                                        "label": "公开"
+                                    },
+                                    {
+                                        "value": "private",
+                                        "label": "私有"
+                                    }
+                                ],
+                                "description": "访问权限，private 时 members 必须非空"
+                            },
+                            "members": {
+                                "type": "array",
+                                "defaultValue": [],
+                                "items": {
+                                    "type": "string",
+                                    "minLength": 1
+                                },
+                                "description": "成员账号数组，账号须存在、未删除且未关闭；acl=private 时必填且非空，服务端自动加入当前创建者"
+                            }
+                        }
+                    }
+                },
+                description: '需配置 GitFox，具备 repo.createRepo 全局权限、空间及关联产品访问权限；私有空间或独立授权空间另需空间内的 repo.create 权限，独立授权空间还需 repo.createRepo 权限。以当前 Token 用户创建，默认 main 分支并初始化 README；返回 id，不返回克隆地址。超时或后续步骤失败时远端代码库可能已创建，重试前应查询目标空间核对。',
+            }, {
+                name: 'createBranch',
+                minVersion: ['23.1', 'biz14.1', 'max9.1', 'ipd6.1'],
+                display: '创建代码库分支',
+                type: 'create',
+                method: 'post',
+                path: '/repos/{repoID}/branches',
+                resultType: 'object',
+                resultObjectType: null,
+                pathParams: {
+                    repoID: '代码库 ID，正整数',
+                },
+                requestBody: {
+                    required: true,
+                    type: 'object',
+                    schema: {
+                        "type": "object",
+                        "properties": {
+                            "branchFrom": {
+                                "type": "string",
+                                "description": "分支来源，例如 main。"
+                            },
+                            "branchName": {
+                                "type": "string",
+                                "description": "新分支名称。"
+                            },
+                            "linkObjectType": {
+                                "type": "string",
+                                "enum": [
+                                    "bug",
+                                    "story",
+                                    "task"
+                                ],
+                                "description": "关联对象类型，可选 bug、story、task，与 linkObjectID 必须同时传入。"
+                            },
+                            "linkObjectID": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "description": "关联对象 ID，正整数，与 linkObjectType 必须同时传入。"
+                            }
+                        },
+                        "required": [
+                            "branchFrom",
+                            "branchName"
+                        ],
+                        "example": {
+                            "branchFrom": "main",
+                            "branchName": "bug_fix",
+                            "linkObjectType": "bug",
+                            "linkObjectID": 5
+                        }
+                    },
+                },
+                description: '关联 Bug、需求或任务时，须同时传入 linkObjectType 和 linkObjectID。返回的 id 为代码库 ID，branchName 为新分支名。',
+            }, {
+                name: 'import',
+                minVersion: ['23.1', 'biz14.1', 'max9.1', 'ipd6.1'],
+                display: '导入代码库',
+                type: 'create',
+                method: 'post',
+                path: '/repos/import',
+                resultType: 'object',
+                resultObjectType: 'repo',
+                requestBody: {
+                    required: true,
+                    type: 'object',
+                    schema: {
+                        "type": "object",
+                        "properties": {
+                            "spaceID": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "description": "导入到 GitFox 的空间 ID。"
+                            },
+                            "name": {
+                                "type": "string",
+                                "description": "代码库名称，去除首尾空白，格式由 GitFox 校验。"
+                            },
+                            "desc": {
+                                "type": "string",
+                                "default": "",
+                                "description": "代码库描述，默认空字符串。"
+                            },
+                            "acl": {
+                                "type": "string",
+                                "enum": [
+                                    "open",
+                                    "private"
+                                ],
+                                "description": "代码库权限可选 open（公开）和 private（私有）。"
+                            },
+                            "mirror": {
+                                "type": "boolean",
+                                "default": false,
+                                "description": "是否以镜像方式导入，默认 false。"
+                            },
+                            "product": {
+                                "type": "string",
+                                "description": "关联产品 ID 字符串，与 GitFox 请求字段保持一致。"
+                            },
+                            "provider": {
+                                "type": "object",
+                                "properties": {
+                                    "type": {
+                                        "type": "string",
+                                        "enum": [
+                                            "GitHub",
+                                            "GitLab",
+                                            "Gitea",
+                                            "Gogs",
+                                            "Subversion"
+                                        ],
+                                        "description": "支持 GitHub、GitLab、Gitea、Gogs 和 Subversion。"
+                                    },
+                                    "id": {
+                                        "type": "integer",
+                                        "description": "GitFox provider ID。"
+                                    },
+                                    "host": {
+                                        "type": "string",
+                                        "description": "第三方服务地址。"
+                                    },
+                                    "slug": {
+                                        "type": "string",
+                                        "description": "第三方代码库标识。"
+                                    },
+                                    "projectID": {
+                                        "type": "string",
+                                        "description": "第三方项目 ID。"
+                                    },
+                                    "token": {
+                                        "type": "string",
+                                        "writeOnly": true,
+                                        "description": "访问第三方服务的 Token。"
+                                    },
+                                    "username": {
+                                        "type": "string",
+                                        "description": "Subversion 用户名。"
+                                    },
+                                    "password": {
+                                        "type": "string",
+                                        "writeOnly": true,
+                                        "description": "Subversion 密码。"
+                                    }
+                                },
+                                "required": [
+                                    "type",
+                                    "id",
+                                    "host",
+                                    "slug"
+                                ],
+                                "description": "第三方代码库服务信息，按 GitFox 导入接口的格式提供。"
+                            },
+                            "members": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "私有代码库成员账号数组。acl 为 private 时必填且非空，账号必须有效、未关闭且不能重复，当前 API 用户会自动加入。该字段只用于禅道成员存储，不发送给 GitFox。"
+                            }
+                        },
+                        "required": [
+                            "spaceID",
+                            "name",
+                            "acl",
+                            "provider"
+                        ],
+                        "example": {
+                            "spaceID": 10,
+                            "name": "imported-repo",
+                            "desc": "Imported by API",
+                            "acl": "open",
+                            "mirror": false,
+                            "product": "12",
+                            "provider": {
+                                "type": "GitLab",
+                                "id": 6,
+                                "host": "https://gitlab.example.com",
+                                "slug": "group/project",
+                                "projectID": "44"
+                            }
+                        }
+                    },
+                },
+                description: '通过 GitFox 导入第三方代码库。product 为产品 ID 字符串，私有库还须提供成员账号。',
+            }, {
+                name: 'createWebhook',
+                minVersion: ['23.1', 'biz14.1', 'max9.1', 'ipd6.1'],
+                display: '创建代码库 Webhook',
+                type: 'create',
+                method: 'post',
+                path: '/repos/{repoID}/webhooks',
+                resultType: 'object',
+                resultObjectType: 'webhook',
+                pathParams: {
+                    repoID: '代码库 ID，正整数',
+                },
+                requestBody: {
+                    required: true,
+                    type: 'object',
+                    schema: {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string",
+                                "description": "Webhook 名称，去除首尾空白，同一代码库内不能重复。"
+                            },
+                            "targetURL": {
+                                "type": "string",
+                                "format": "uri",
+                                "description": "Webhook 回调地址，必须是合法 URL。"
+                            },
+                            "SSL": {
+                                "type": "boolean",
+                                "description": "是否校验 HTTPS 证书，省略或传 false 时跳过校验。"
+                            },
+                            "key": {
+                                "type": "string",
+                                "writeOnly": true,
+                                "description": "Webhook 签名密钥。"
+                            },
+                            "triggerEvent": {
+                                "type": "integer",
+                                "enum": [
+                                    0,
+                                    1
+                                ],
+                                "default": 0,
+                                "description": "0 表示发送所有事件，1 表示使用 customEvent 指定的事件。默认 0。"
+                            },
+                            "customEvent": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "triggerEvent=1 时必填，自定义事件名称数组。"
+                            },
+                            "desc": {
+                                "type": "string",
+                                "maxLength": 100,
+                                "description": "Webhook 描述，最长 100 个字符。"
+                            }
+                        },
+                        "required": [
+                            "name",
+                            "targetURL"
+                        ],
+                        "example": {
+                            "name": "Build Hook API",
+                            "targetURL": "https://example.com/api-hook",
+                            "SSL": true,
+                            "triggerEvent": 1,
+                            "customEvent": [
+                                "branch_created",
+                                "tag_created"
+                            ],
+                            "desc": "Created through API"
+                        }
+                    },
+                },
+                description: '同一代码库内的名称必须唯一。自定义事件时需传 triggerEvent=1 和 customEvent。',
+            }, {
+                name: 'getCommit',
+                minVersion: ['23.1', 'biz14.1', 'max9.1', 'ipd6.1'],
+                display: '获取代码提交详情',
+                type: 'get',
+                method: 'get',
+                path: '/repos/{repoID}/commits/{revision}',
+                resultType: 'object',
+                resultObjectType: null,
+                resultGetter: {
+                    "commit": "commit",
+                    "diff": "diff"
+                },
+                pathParams: {
+                    repoID: '代码库 ID，正整数',
+                    revision: '提交 SHA',
+                },
+                description: 'data.commit 为提交详情，data.diff 为相对第一个父提交的差异文本。首次提交的 diff 为空字符串。',
+            }, {
+                name: 'update',
+                minVersion: ['23.1', 'biz14.1', 'max9.1', 'ipd6.1'],
+                display: '编辑代码库',
+                type: 'update',
+                method: 'put',
+                path: '/repos/{repoID}',
+                resultType: 'object',
+                resultObjectType: 'repo',
+                pathParams: {
+                    repoID: '代码库 ID，正整数',
+                },
+                requestBody: {
+                    required: true,
+                    type: 'object',
+                    schema: {
+                        "type": "object",
+                        "properties": {
+                            "product": {
+                                "type": "array",
+                                "items": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                },
+                                "minItems": 1,
+                                "description": "关联产品 ID 数组。"
+                            },
+                            "desc": {
+                                "type": "string",
+                                "description": "描述。"
+                            },
+                            "members": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "成员账号数组，acl 为 private 时必填且非空。"
+                            },
+                            "acl": {
+                                "type": "string",
+                                "enum": [
+                                    "open",
+                                    "private"
+                                ],
+                                "description": "open 或 private。"
+                            },
+                            "defaultBranch": {
+                                "type": "string",
+                                "description": "默认分支。"
+                            }
+                        },
+                        "required": [
+                            "product",
+                            "acl",
+                            "defaultBranch"
+                        ],
+                        "example": {
+                            "product": [
+                                12
+                            ],
+                            "desc": "Updated description",
+                            "members": [
+                                "alice"
+                            ],
+                            "acl": "private",
+                            "defaultBranch": "main"
+                        }
+                    },
+                },
+                description: '可修改关联产品、描述、私有成员、权限和默认分支。若服务端要求校验所属空间和名称，请在 data 中传入原值，例如 data: { space: 10, name: \'demo\' }。',
+            }, {
+                name: 'updateWebhook',
+                minVersion: ['23.1', 'biz14.1', 'max9.1', 'ipd6.1'],
+                display: '修改代码库 Webhook',
+                type: 'update',
+                method: 'put',
+                path: '/repos/{repoID}/webhooks/{webhookID}',
+                resultType: 'object',
+                resultObjectType: 'webhook',
+                pathParams: {
+                    repoID: '代码库 ID，正整数',
+                    webhookID: 'Webhook ID，正整数',
+                },
+                requestBody: {
+                    required: true,
+                    type: 'object',
+                    schema: {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string",
+                                "description": "Webhook 名称，去除首尾空白，同一代码库内不能重复。"
+                            },
+                            "targetURL": {
+                                "type": "string",
+                                "format": "uri",
+                                "description": "Webhook 回调地址，必须是合法 URL。"
+                            },
+                            "SSL": {
+                                "type": "boolean",
+                                "description": "是否校验 HTTPS 证书，省略或传 false 时跳过校验。"
+                            },
+                            "key": {
+                                "type": "string",
+                                "writeOnly": true,
+                                "description": "Webhook 签名密钥。"
+                            },
+                            "triggerEvent": {
+                                "type": "integer",
+                                "enum": [
+                                    0,
+                                    1
+                                ],
+                                "default": 0,
+                                "description": "0 表示发送所有事件，1 表示使用 customEvent 指定的事件。默认 0。"
+                            },
+                            "customEvent": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "triggerEvent=1 时必填，自定义事件名称数组。"
+                            },
+                            "desc": {
+                                "type": "string",
+                                "maxLength": 100,
+                                "description": "Webhook 描述，最长 100 个字符。"
+                            }
+                        },
+                        "required": [
+                            "name",
+                            "targetURL"
+                        ],
+                        "example": {
+                            "name": "Updated Hook API",
+                            "targetURL": "https://example.com/updated-hook",
+                            "SSL": true,
+                            "triggerEvent": 1,
+                            "customEvent": [
+                                "branch_created",
+                                "tag_created"
+                            ],
+                            "desc": "Updated through API"
+                        }
+                    },
+                },
+                description: '同时提供 Webhook 名称和回调地址。自定义事件时需传 triggerEvent=1 和 customEvent。',
+            }, {
+                name: 'delete',
+                minVersion: ['23.1', 'biz14.1', 'max9.1', 'ipd6.1'],
+                display: '删除代码库',
+                type: 'delete',
+                method: 'delete',
+                path: '/repos/{repoID}',
+                resultType: 'object',
+                resultObjectType: 'repo',
+                pathParams: {
+                    repoID: '代码库 ID，正整数',
+                },
+                description: '代码库仍被设计、分支、流水线或制品库引用时无法删除。',
+            }
+        ],
+    },
+
     /* 知识库模块 */
     {
         name: 'knowledgelib',
@@ -17109,6 +18141,252 @@ export const BUILTIN_MODULES = [
                 description: '返回已保存的完整正文及来源信息，不触发文件提取、知识同步或索引更新。按 contentType 解释正文，尚未保存正文时 content 可为空。',
             }
         ],
+    },
+
+    /* 合并请求模块 */
+    {
+        name: 'ppm',
+        display: '合并请求',
+        description: '合并请求管理，支持获取合并请求列表、创建合并请求、评审合并请求、关闭合并请求、编辑合并请求',
+        actions: [
+            {
+                name: 'list',
+                minVersion: ['23.1', 'biz14.1', 'max9.1', 'ipd6.1'],
+                display: '获取合并请求列表',
+                type: 'list',
+                method: 'get',
+                path: '/ppms',
+                resultType: 'list',
+                resultObjectType: 'ppm',
+                pagerGetter: 'pager',
+                resultGetter: 'ppmList',
+                params: [
+                    {
+                        name: 'repoID',
+                        required: false,
+                        type: 'number',
+                        description: '按代码库 ID 筛选。',
+                    },
+                    {
+                        name: 'mode',
+                        required: false,
+                        type: 'string',
+                        description: '筛选模式，默认 status',
+                        defaultValue: 'status',
+                        options: [
+                            { value: 'status', label: '状态' },
+                            { value: 'creator', label: '创建人' },
+                            { value: 'assignee', label: '指派给' },
+                        ],
+                    },
+                    {
+                        name: 'param',
+                        required: false,
+                        type: 'string',
+                        description: '筛选值，默认 opened。按状态筛选时可传 opened、merged、closed 等。',
+                        defaultValue: 'opened',
+                    },
+                    {
+                        name: 'objectID',
+                        required: false,
+                        type: 'number',
+                        description: '关联项目或执行 ID。',
+                    },
+                    {
+                        name: 'orderBy',
+                        required: false,
+                        type: 'string',
+                        description: '排序字段和方向，默认 id_desc。',
+                        defaultValue: 'id_desc',
+                    },
+                    {
+                        name: 'spaceID',
+                        required: false,
+                        type: 'number',
+                        description: '按代码库空间 ID 筛选。',
+                    },
+                    {
+                        name: 'allRepo',
+                        required: false,
+                        type: 'number',
+                        description: '传 1 时浏览当前用户可见的全部代码库。',
+                    },
+                    {
+                        name: 'recPerPage',
+                        required: false,
+                        type: 'number',
+                        description: '每页记录数，默认 20。',
+                        defaultValue: '20',
+                    },
+                    {
+                        name: 'pageID',
+                        required: false,
+                        type: 'number',
+                        description: '页码，默认 1。',
+                        defaultValue: '1',
+                    },
+                ],
+                description: '默认查询打开的合并请求。可按代码库、空间、项目或执行筛选，传 allRepo=1 可跨代码库查询。',
+            }, {
+                name: 'create',
+                minVersion: ['23.1', 'biz14.1', 'max9.1', 'ipd6.1'],
+                display: '创建合并请求',
+                type: 'create',
+                method: 'post',
+                path: '/ppms',
+                resultType: 'object',
+                resultObjectType: 'ppm',
+                requestBody: {
+                    required: true,
+                    type: 'object',
+                    schema: {
+                        "type": "object",
+                        "properties": {
+                            "repoID": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "description": "目标代码库 ID。"
+                            },
+                            "sourceBranch": {
+                                "type": "string",
+                                "description": "源分支名称。"
+                            },
+                            "targetBranch": {
+                                "type": "string",
+                                "description": "目标分支名称。"
+                            },
+                            "title": {
+                                "type": "string",
+                                "description": "评审请求标题。"
+                            },
+                            "reviewer": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "评审人账号数组。"
+                            },
+                            "desc": {
+                                "type": "string",
+                                "description": "评审请求描述。"
+                            }
+                        },
+                        "required": [
+                            "repoID",
+                            "sourceBranch",
+                            "targetBranch",
+                            "title",
+                            "reviewer"
+                        ],
+                        "example": {
+                            "repoID": 9,
+                            "title": "New API review request",
+                            "reviewer": [
+                                "other"
+                            ],
+                            "desc": "Created through API",
+                            "sourceBranch": "feature/api",
+                            "targetBranch": "main"
+                        }
+                    },
+                },
+                description: '提交源分支和目标分支进行评审。存在冲突或不满足合并规则时，服务端会返回失败原因。',
+            }, {
+                name: 'review',
+                minVersion: ['23.1', 'biz14.1', 'max9.1', 'ipd6.1'],
+                display: '评审合并请求',
+                type: 'action',
+                method: 'post',
+                path: '/ppms/{ppmID}/review',
+                resultType: 'object',
+                resultObjectType: 'ppm',
+                pathParams: {
+                    ppmID: '合并请求 ID，正整数',
+                },
+                requestBody: {
+                    required: true,
+                    type: 'object',
+                    schema: {
+                        "type": "object",
+                        "properties": {
+                            "decision": {
+                                "type": "string",
+                                "enum": [
+                                    "approved",
+                                    "rejected"
+                                ],
+                                "description": "approved 表示通过，rejected 表示拒绝。"
+                            },
+                            "opinion": {
+                                "type": "string",
+                                "description": "评审意见，decision=rejected 时必填。"
+                            },
+                            "setReviewer": {
+                                "type": "string",
+                                "description": "审批流下一节点审批人，多个账号用逗号分隔，审批节点要求指定时为必填。普通评审不使用该字段。"
+                            }
+                        },
+                        "required": [
+                            "decision"
+                        ],
+                        "example": {
+                            "decision": "approved",
+                            "opinion": "Looks good"
+                        }
+                    },
+                },
+                description: '当前用户须为评审人。拒绝时必须提供 opinion。审批流要求指定下一审批人时，使用 setReviewer。',
+            }, {
+                name: 'close',
+                minVersion: ['23.1', 'biz14.1', 'max9.1', 'ipd6.1'],
+                display: '关闭合并请求',
+                type: 'action',
+                method: 'post',
+                path: '/ppms/{ppmID}/close',
+                resultType: 'object',
+                resultObjectType: 'ppm',
+                pathParams: {
+                    ppmID: '合并请求 ID，正整数',
+                },
+            }, {
+                name: 'update',
+                minVersion: ['23.1', 'biz14.1', 'max9.1', 'ipd6.1'],
+                display: '编辑合并请求',
+                type: 'update',
+                method: 'put',
+                path: '/ppms/{ppmID}',
+                resultType: 'object',
+                resultObjectType: 'ppm',
+                pathParams: {
+                    ppmID: '合并请求 ID，正整数',
+                },
+                requestBody: {
+                    required: true,
+                    type: 'object',
+                    schema: {
+                        "type": "object",
+                        "properties": {
+                            "title": {
+                                "type": "string",
+                                "description": "评审请求标题。"
+                            },
+                            "desc": {
+                                "type": "string",
+                                "description": "评审请求描述。"
+                            }
+                        },
+                        "required": [
+                            "title"
+                        ],
+                        "example": {
+                            "title": "Updated review request",
+                            "desc": "Updated through API"
+                        }
+                    },
+                },
+                description: '仅可修改标题和描述。',
+            }
+        ],
     }
 ] satisfies readonly ModuleDefinition[];
 
@@ -17546,6 +18824,30 @@ export type BuiltinActionMeta = {
         query: { resultType: 'list' };
         table: { resultType: 'object' };
     };
+    space: {
+        list: { resultType: 'list' };
+        members: { resultType: 'list' };
+        create: { resultType: 'object' };
+        get: { resultType: 'object' };
+        update: { resultType: 'object' };
+        delete: { resultType: 'object' };
+        removeMember: { resultType: 'object' };
+        manageMembers: { resultType: 'object' };
+    };
+    repo: {
+        list: { resultType: 'list' };
+        listAll: { resultType: 'list' };
+        webhooks: { resultType: 'list' };
+        webhookLogs: { resultType: 'list' };
+        create: { resultType: 'object' };
+        createBranch: { resultType: 'object' };
+        import: { resultType: 'object' };
+        createWebhook: { resultType: 'object' };
+        getCommit: { resultType: 'object' };
+        update: { resultType: 'object' };
+        updateWebhook: { resultType: 'object' };
+        delete: { resultType: 'object' };
+    };
     knowledgelib: {
         list: { resultType: 'list' };
     };
@@ -17554,6 +18856,13 @@ export type BuiltinActionMeta = {
         embeddingsSearch: { resultType: 'list' };
         search: { resultType: 'list' };
         get: { resultType: 'object' };
+    };
+    ppm: {
+        list: { resultType: 'list' };
+        create: { resultType: 'object' };
+        review: { resultType: 'object' };
+        close: { resultType: 'object' };
+        update: { resultType: 'object' };
     };
 };
 export type BuiltinModuleName = keyof BuiltinActionMeta;

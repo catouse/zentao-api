@@ -94,7 +94,8 @@ export function getModuleActionParams(moduleName: string, actionName: string, op
           ...property,
           name,
           role: 'body',
-          required: property.required ?? requiredSet.has(name.toLowerCase()),
+          // 嵌套对象的 required 数组只描述它的子字段。
+          required: typeof property.required === 'boolean' ? property.required : requiredSet.has(name.toLowerCase()),
           type: propertyType === 'integer' ? 'number' : propertyType ?? 'string',
         });
       });

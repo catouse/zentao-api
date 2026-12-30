@@ -14,6 +14,7 @@ const newVersions = ['22.5', 'biz13.5', 'max8.5', 'ipd5.5'];
 const latestVersions = ['22.7', 'biz13.7', 'max8.7', 'ipd5.7'];
 const fileReadVersions = ['22.5', 'biz14.0', 'max9.0', 'ipd6.0'];
 const version23 = ['23.0', 'biz14.0', 'max9.0', 'ipd6.0'];
+const version231 = ['23.1', 'biz14.1', 'max9.1', 'ipd6.1'];
 
 afterEach(() => {
   resetModuleDefinitions();
@@ -107,7 +108,7 @@ describe('ZenTao versions and registry filtering', () => {
 
   test('assigns historical, db, knowledge and coder version cohorts including builtin overrides', () => {
     const actions = getModuleNames().flatMap(name => getModule(name)!.actions);
-    expect(actions).toHaveLength(392);
+    expect(actions).toHaveLength(414);
     expect(actions.filter(action => JSON.stringify(action.minVersion) === JSON.stringify(oldVersions))).toHaveLength(105);
     expect(actions.filter(action => JSON.stringify(action.minVersion) === JSON.stringify(biz1271Versions))).toHaveLength(23);
     expect(actions.filter(action => JSON.stringify(action.minVersion) === JSON.stringify(testtaskVersions))).toHaveLength(2);
@@ -115,6 +116,7 @@ describe('ZenTao versions and registry filtering', () => {
     expect(actions.filter(action => JSON.stringify(action.minVersion) === JSON.stringify(latestVersions))).toHaveLength(133);
     expect(actions.filter(action => JSON.stringify(action.minVersion) === JSON.stringify(fileReadVersions))).toHaveLength(1);
     expect(actions.filter(action => JSON.stringify(action.minVersion) === JSON.stringify(version23))).toHaveLength(2);
+    expect(actions.filter(action => JSON.stringify(action.minVersion) === JSON.stringify(version231))).toHaveLength(22);
     expect(getModule('db')!.actions.every(action => JSON.stringify(action.minVersion)
       === JSON.stringify(latestVersions))).toBe(true);
     for (const [moduleName, actionName] of [['space', 'list'], ['repo', 'list'], ['repo', 'create'], ['product', 'repos'], ['my', 'createSSH']]) {
@@ -144,6 +146,19 @@ describe('ZenTao versions and registry filtering', () => {
     expect(exportRegistry().story.actions.find(action => action.name === 'getGrades')!.minVersion).toEqual(newVersions);
   });
 
+  test('keeps the three legacy coder actions and enables the other 22 at the 23.1 boundary', () => {
+    for (const version of version23) {
+      expect(getModule('space', { version })!.actions.map(a => a.name)).toEqual(['list']);
+      expect(getModule('repo', { version })!.actions.map(a => a.name)).toEqual(['list', 'create']);
+      expect(getModule('ppm', { version })).toBeUndefined();
+    }
+    for (const version of version231) {
+      expect(getModule('space', { version })!.actions).toHaveLength(8);
+      expect(getModule('repo', { version })!.actions).toHaveLength(12);
+      expect(getModule('ppm', { version })!.actions).toHaveLength(5);
+    }
+  });
+
   test('enforces builtin action version boundaries without raising the upload minimum', async () => {
     resetModuleDefinitions();
     const client = new ZentaoClient('http://zentao.invalid');
@@ -164,6 +179,9 @@ describe('ZenTao versions and registry filtering', () => {
         ['testtask', 'batchAssign', testtaskVersions, ['22.1', 'biz13.1', 'max8.1', 'ipd5.1']],
         ['setting', 'workHours', version23, latestVersions],
         ['my', 'profile', version23, latestVersions],
+        ['space', 'manageMembers', version231, version23],
+        ['repo', 'listAll', version231, version23],
+        ['ppm', 'review', version231, version23],
         ['file', 'read', fileReadVersions, ['22.4', 'biz13.7', 'max8.7', 'ipd5.7']],
         ['file', 'update', newVersions, ['22.4', 'biz13.4', 'max8.4', 'ipd5.4']],
         ['file', 'get', newVersions, ['22.4', 'biz13.4', 'max8.4', 'ipd5.4']],
@@ -203,7 +221,7 @@ describe('ZenTao versions and registry filtering', () => {
     expect(getModuleAction('story', 'ls', { version: '22.0' })?.name).toBe('list');
     expect(getModuleActionParams('doc', 'createMyDoc', { version: '22.0', roles: ['body'] })).toEqual([]);
     expect(getModuleActionParams('doc', 'createMyDoc', { version: '22.5', roles: ['body'] }).length).toBeGreaterThan(0);
-    expect(getModuleNames()).toHaveLength(45);
+    expect(getModuleNames()).toHaveLength(46);
     expect(getModuleNames({ version: '22.0' })).toHaveLength(21);
     expect(getModuleNames({ version: '21.9' })).toEqual([]);
     expect(getModule('doc', { version: '22.0' })).toBeUndefined();

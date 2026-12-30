@@ -58,6 +58,18 @@ test('coverage audit rejects a missing scope option instead of counting it as me
   expect(result.output).toContain('1 merged, 1 uncovered');
 });
 
+test('GET actions can extract multiple fields only with a nonempty map of field paths', () => {
+  const paths = { '/widgets/{id}': operation };
+  const action = { name: 'get', method: 'get', path: '/widgets/{id}' };
+  const valid = audit(paths, [{ ...action, resultGetter: { commit: 'commit', diff: 'diff' } }]);
+  expect(valid.status, valid.output).toBe(0);
+  for (const resultGetter of [undefined, ' ', {}, ['item'], { ' ': 'item' }, { item: 'item', other: ' ' }, { item: 1 }]) {
+    const result = audit(paths, [{ ...action, resultGetter }]);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('missing resultGetter: widget-get');
+  }
+});
+
 test('coverage audit rejects missing tags, incompatible children, and unresolved mappings', () => {
   const missingTag = audit({ '/widgets/{id}': { get: {} } }, []);
   expect(missingTag.status).toBe(1);

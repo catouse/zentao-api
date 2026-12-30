@@ -159,12 +159,24 @@
         "link": "/zentao-api/db"
       },
       {
+        "text": "代码库空间 (space)",
+        "link": "/zentao-api/space"
+      },
+      {
+        "text": "代码库 (repo)",
+        "link": "/zentao-api/repo"
+      },
+      {
         "text": "知识库 (knowledgelib)",
         "link": "/zentao-api/knowledgelib"
       },
       {
         "text": "知识 (knowledge)",
         "link": "/zentao-api/knowledge"
+      },
+      {
+        "text": "合并请求 (ppm)",
+        "link": "/zentao-api/ppm"
       },
       {
         "text": "用例库 (caselib)",
@@ -177,14 +189,6 @@
       {
         "text": "系统设置 (setting)",
         "link": "/zentao-api/setting"
-      },
-      {
-        "text": "代码库空间 (space)",
-        "link": "/zentao-api/space"
-      },
-      {
-        "text": "代码库 (repo)",
-        "link": "/zentao-api/repo"
       }
     ]
   }

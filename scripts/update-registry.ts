@@ -139,6 +139,9 @@ const TAG_DISPLAY: Record<string, string> = {
     db: '数据库',
     knowledgelib: '知识库',
     knowledge: '知识',
+    space: '代码库空间',
+    repo: '代码库',
+    ppm: '合并请求',
 };
 
 const SCOPE_LABELS: Record<string, string> = {
@@ -281,6 +284,11 @@ const PARAM_DESCRIPTION: Record<string, string> = {
     todoID: '待办ID',
     libID: '文档库ID',
     spaceID: '空间ID',
+    account: '普通成员账号',
+    repoID: '代码库 ID，正整数',
+    webhookID: 'Webhook ID，正整数',
+    revision: '提交 SHA',
+    ppmID: '合并请求 ID，正整数',
     moduleID: '模块ID',
     contractID: '合同ID',
 };
