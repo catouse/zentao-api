@@ -238,6 +238,9 @@ export type ModuleName =
   | 'testtask'
   | 'release'
   | 'file'
+  | 'space'
+  | 'repo'
+  | 'ppm'
   | (string & {});
 
 /** 禅道模块定义，由多个动作组成。 */

@@ -220,9 +220,11 @@ for (const module of BUILTIN_MODULES) {
 
     if (action.method?.toLowerCase() !== 'get') continue;
     getActionCount += 1;
-    if (!('resultGetter' in action)
-      || typeof action.resultGetter !== 'string'
-      || action.resultGetter.trim() === '') {
+    const getter = 'resultGetter' in action ? action.resultGetter : undefined;
+    const valid = typeof getter === 'string' ? getter.trim() :
+      isObject(getter) && Object.keys(getter).length > 0
+      && Object.entries(getter).every(([key, path]) => key.trim() && typeof path === 'string' && path.trim());
+    if (!valid) {
       problems.push(`missing resultGetter: ${fullName} (${action.path})`);
     }
   }

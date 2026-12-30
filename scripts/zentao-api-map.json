@@ -1030,5 +1030,180 @@
         }
       }
     }
-  }
+  },
+  "get /spaces": {
+    "description": "需 space.browse 权限，按空间 ID 降序排列；先按当前用户权限过滤，再分页。",
+    "params": [
+      {
+        "name": "pageID",
+        "type": "number",
+        "defaultValue": 1,
+        "description": "页码，从 1 开始的正整数"
+      },
+      {
+        "name": "recPerPage",
+        "type": "number",
+        "defaultValue": 20,
+        "description": "每页条数，范围 1～100"
+      }
+    ],
+    "minVersion": [
+      "22.7",
+      "biz13.7",
+      "max8.7",
+      "ipd5.7"
+    ]
+  },
+  "post /spaces": {"description":"创建者会自动成为空间管理员。空间代号必须唯一，创建后不可更改。","minVersion":["23.1","biz14.1","max9.1","ipd6.1"]},
+  "get /spaces/{spaceID}": {"description":"返回空间信息和账号列表，manager 为管理员，member 为普通成员。","minVersion":["23.1","biz14.1","max9.1","ipd6.1"]},
+  "put /spaces/{spaceID}": {"description":"空间代号只能沿用原值。需要保留未传字段时，可设置 autoFill 为 true。","minVersion":["23.1","biz14.1","max9.1","ipd6.1"]},
+  "delete /spaces/{spaceID}": {"resultType":"object","description":"空间中仍有代码库或制品库时无法删除。","minVersion":["23.1","biz14.1","max9.1","ipd6.1"]},
+  "get /spaces/{spaceID}/members": {"name":"members","resultObjectType":"spacemember","description":"返回管理员和普通成员。id 是行号，移除成员时使用 account。","minVersion":["23.1","biz14.1","max9.1","ipd6.1"]},
+  "put /spaces/{spaceID}/members": {"name":"manageMembers","type":"action","resultType":"object","resultObjectType":null,"description":"提交完整的普通成员名单，未列出的普通成员将被移除。account、role、group 和 repo 的下标一一对应，每个成员的权限组和私有代码库分别用 ID 数组表示。管理员不受影响。","minVersion":["23.1","biz14.1","max9.1","ipd6.1"]},
+  "delete /spaces/{spaceID}/members/{account}": {"name":"removeMember","resultType":"object","resultObjectType":null,"description":"移除普通成员及其在该空间的权限组和代码库成员关系，保留空间管理员。","minVersion":["23.1","biz14.1","max9.1","ipd6.1"]},
+  "get /spaces/{spaceID}/repos": {
+    "name": "list",
+    "description": "需 repo.maintain 权限及空间访问权限，独立授权空间另需空间内的 repo.maintain 权限。仅返回未删除、非导入中且当前用户可访问的代码库；url.http、url.ssh 可能缺省，克隆地址保持服务端原值。",
+    "pathParams": {
+      "spaceID": "代码库空间 ID，正整数"
+    },
+    "params": [
+      {
+        "name": "pageID",
+        "type": "number",
+        "defaultValue": 1,
+        "description": "页码，从 1 开始的正整数"
+      },
+      {
+        "name": "recPerPage",
+        "type": "number",
+        "defaultValue": 20,
+        "description": "每页条数，范围 1～100"
+      },
+      {
+        "name": "orderBy",
+        "type": "string",
+        "defaultValue": "id_desc",
+        "description": "排序方式",
+        "options": [
+          {
+            "value": "id_asc",
+            "label": "ID 升序"
+          },
+          {
+            "value": "id_desc",
+            "label": "ID 降序"
+          },
+          {
+            "value": "name_asc",
+            "label": "名称升序"
+          },
+          {
+            "value": "name_desc",
+            "label": "名称降序"
+          }
+        ]
+      }
+    ],
+    "minVersion": [
+      "22.7",
+      "biz13.7",
+      "max8.7",
+      "ipd5.7"
+    ]
+  },
+  "post /repos": {
+    "description": "需配置 GitFox，具备 repo.createRepo 全局权限、空间及关联产品访问权限；私有空间或独立授权空间另需空间内的 repo.create 权限，独立授权空间还需 repo.createRepo 权限。以当前 Token 用户创建，默认 main 分支并初始化 README；返回 id，不返回克隆地址。超时或后续步骤失败时远端代码库可能已创建，重试前应查询目标空间核对。",
+    "requestBody": {
+      "required": true,
+      "mediaType": "application/json",
+      "schema": {
+        "type": "object",
+        "required": [
+          "space",
+          "product",
+          "name"
+        ],
+        "example": {
+          "space": 10,
+          "product": [
+            12
+          ],
+          "name": "demo"
+        },
+        "properties": {
+          "space": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "代码库空间 ID，使用 JSON 数字；字段名为 space"
+          },
+          "product": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "关联产品 ID 的非空正整数数组，例如 [12]；不接受字符串元素或逗号分隔字符串"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[A-Za-z_][A-Za-z0-9_.-]*$",
+            "description": "去除首尾空白后，以英文字母或下划线开头，后续仅允许英文字母、数字、下划线、连字符和点"
+          },
+          "desc": {
+            "type": "string",
+            "defaultValue": "",
+            "description": "代码库描述；可选字段使用默认值时应省略，不传 null"
+          },
+          "acl": {
+            "type": "string",
+            "defaultValue": "open",
+            "options": [
+              {
+                "value": "open",
+                "label": "公开"
+              },
+              {
+                "value": "private",
+                "label": "私有"
+              }
+            ],
+            "description": "访问权限，private 时 members 必须非空"
+          },
+          "members": {
+            "type": "array",
+            "defaultValue": [],
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "成员账号数组，账号须存在、未删除且未关闭；acl=private 时必填且非空，服务端自动加入当前创建者"
+          }
+        }
+      }
+    },
+    "minVersion": [
+      "22.7",
+      "biz13.7",
+      "max8.7",
+      "ipd5.7"
+    ]
+  },
+  "get /repos": {"name":"listAll","description":"分页返回当前用户可见的代码库，可传 spaceID 限定空间。需要克隆地址时，使用 repo/list 查询指定空间。","minVersion":["23.1","biz14.1","max9.1","ipd6.1"]},
+  "put /repos/{repoID}": {"description":"可修改关联产品、描述、私有成员、权限和默认分支。若服务端要求校验所属空间和名称，请在 data 中传入原值，例如 data: { space: 10, name: 'demo' }。","minVersion":["23.1","biz14.1","max9.1","ipd6.1"]},
+  "delete /repos/{repoID}": {"resultType":"object","description":"代码库仍被设计、分支、流水线或制品库引用时无法删除。","minVersion":["23.1","biz14.1","max9.1","ipd6.1"]},
+  "post /repos/{repoID}/branches": {"name":"createBranch","resultObjectType":null,"description":"关联 Bug、需求或任务时，须同时传入 linkObjectType 和 linkObjectID。返回的 id 为代码库 ID，branchName 为新分支名。","minVersion":["23.1","biz14.1","max9.1","ipd6.1"]},
+  "get /repos/{repoID}/commits/{revision}": {"name":"getCommit","resultObjectType":null,"resultGetter":{"commit":"commit","diff":"diff"},"description":"data.commit 为提交详情，data.diff 为相对第一个父提交的差异文本。首次提交的 diff 为空字符串。","minVersion":["23.1","biz14.1","max9.1","ipd6.1"]},
+  "post /repos/import": {"name":"import","description":"通过 GitFox 导入第三方代码库。product 为产品 ID 字符串，私有库还须提供成员账号。","minVersion":["23.1","biz14.1","max9.1","ipd6.1"]},
+  "get /repos/{repoID}/webhooks": {"name":"webhooks","resultObjectType":"webhook","description":"分页返回 Webhook 摘要，包括启用状态和最近一次执行结果。","minVersion":["23.1","biz14.1","max9.1","ipd6.1"]},
+  "post /repos/{repoID}/webhooks": {"name":"createWebhook","resultObjectType":"webhook","description":"同一代码库内的名称必须唯一。自定义事件时需传 triggerEvent=1 和 customEvent。","minVersion":["23.1","biz14.1","max9.1","ipd6.1"]},
+  "put /repos/{repoID}/webhooks/{webhookID}": {"name":"updateWebhook","resultObjectType":"webhook","description":"同时提供 Webhook 名称和回调地址。自定义事件时需传 triggerEvent=1 和 customEvent。","minVersion":["23.1","biz14.1","max9.1","ipd6.1"]},
+  "get /repos/{repoID}/webhooks/{webhookID}/executions": {"name":"webhookLogs","resultObjectType":"webhooklog","description":"返回执行时间、触发事件、耗时、结果和 HTTP 状态等摘要信息。","minVersion":["23.1","biz14.1","max9.1","ipd6.1"]},
+  "get /ppms": {"module":"ppm","description":"默认查询打开的合并请求。可按代码库、空间、项目或执行筛选，传 allRepo=1 可跨代码库查询。","minVersion":["23.1","biz14.1","max9.1","ipd6.1"]},
+  "post /ppms": {"module":"ppm","description":"提交源分支和目标分支进行评审。存在冲突或不满足合并规则时，服务端会返回失败原因。","minVersion":["23.1","biz14.1","max9.1","ipd6.1"]},
+  "put /ppms/{ppmID}": {"module":"ppm","description":"仅可修改标题和描述。","minVersion":["23.1","biz14.1","max9.1","ipd6.1"]},
+  "post /ppms/{ppmID}/review": {"module":"ppm","name":"review","type":"action","resultType":"object","description":"当前用户须为评审人。拒绝时必须提供 opinion。审批流要求指定下一审批人时，使用 setReviewer。","minVersion":["23.1","biz14.1","max9.1","ipd6.1"]},
+  "post /ppms/{ppmID}/close": {"module":"ppm","name":"close","type":"action","resultType":"object","minVersion":["23.1","biz14.1","max9.1","ipd6.1"]}
 }

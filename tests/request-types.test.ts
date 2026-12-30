@@ -98,6 +98,8 @@ async function typedRequestExamples(): Promise<void> {
   expectTypeOf(knowledge.data).toEqualTypeOf<DataRecord[] | undefined>();
   const sqlRows = await request('db/query', { sql: 'SELECT id FROM zt_user' });
   expectTypeOf(sqlRows.data).toEqualTypeOf<DataRecord[] | undefined>();
+  expectTypeOf<RequestResultFor<'space/get' | 'repo/getCommit' | 'ppm/review'>>().toEqualTypeOf<DataRecord>();
+  expectTypeOf<RequestResultFor<'space/members' | 'repo/listAll' | 'repo/webhookLogs' | 'ppm/list'>>().toEqualTypeOf<DataRecord[]>();
 }
 
 function getterCompatibilityExamples(): void {

@@ -47,6 +47,8 @@ async function findReleaseRepo(spaceID: number) {
 }
 ```
 
+`repo/list` 按空间查询，返回的摘要可包含克隆地址。从禅道 23.1 系列起，跨空间查询可用 `repo/listAll`，也可传入 `spaceID` 限定空间。
+
 用 `pageID` 指定起始页，支持 `page` 别名。筛选、搜索、排序和 `limit` 都作用于当前页。即使本地匹配数为零，只要服务端分页信息显示还有记录，继续迭代就会请求下一页。退出循环后停止取页。
 
 迭代器交付的每页都有 `data` 和 `pager`。缺少有效分页信息、服务端回传的页码与请求不符，或服务端返回空列表却声明还有后页时，本次迭代抛出 `E_PAGINATION_INCOMPLETE`。业务失败沿用 `E_API_FAILED`。
